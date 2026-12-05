@@ -43,6 +43,9 @@ model User {
   saspaySessions SaspaySession[]
   riskProfile   RiskProfile?
   goals         Goal[]
+  brokerAccounts BrokerAccount[]
+  watchlistItems WatchlistItem[]
+  analyses      Analysis[]
 }
 
 // Demandes de paiement mobile money (M-Pesa / Airtel / Orange)
@@ -156,6 +159,14 @@ model Trade {
   screenshots     Screenshot[]
   playbookId      String?
   playbook        Playbook? @relation(fields: [playbookId], references: [id], onDelete: SetNull)
+
+  // ─── Broker (Deriv API, lecture seule — Phase 1) ─────────────
+  brokerAccountId  String?
+  brokerAccount    BrokerAccount? @relation(fields: [brokerAccountId], references: [id], onDelete: SetNull)
+  brokerPositionId String?   // ID de la position chez le broker (anti-doublons)
+  tradePlan        Boolean   @default(false) // brouillon issu d'une planification charte
+
+  @@unique([userId, brokerPositionId])
 }
 
 model Screenshot {
@@ -329,5 +340,65 @@ model PlanDocument {
   blocks    String   @default("[]") // JSON array of blocks
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ═════════════════════════════════════════════════════════════
+// BROKER & ANALYSE — Phase 1 (Deriv API, lecture seule)
+// ═════════════════════════════════════════════════════════════
+
+// Compte broker connecté. Les identifiants (token Deriv) sont
+// chiffrés AES-256-GCM avec BROKER_ENCRYPTION_KEY — jamais stockés
+// en clair, jamais renvoyés au navigateur.
+model BrokerAccount {
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform             String    @default("DERIV") // DERIV (DERIV_MT5, WELTRADE_MT5 : futur)
+  label                String    @default("Deriv")
+  credentialsEncrypted String    // token chiffré
+  status               String    @default("active") // active, error, disabled
+  lastError            String?
+  currency             String?
+  balance              Float?
+  equity               Float?
+  lastSyncAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  trades         Trade[]
+  watchlistItems WatchlistItem[]
+}
+
+// Favoris de la watchlist par utilisateur.
+model WatchlistItem {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brokerAccountId String?
+  brokerAccount   BrokerAccount? @relation(fields: [brokerAccountId], references: [id], onDelete: SetNull)
+  symbol          String         // ex: frxXAUUSD, R_100, NAS100
+  displayName     String         // ex: XAUUSD, Volatility 100
+  source          String         @default("DERIV") // DERIV, TRADINGVIEW, MANUAL
+  order           Int            @default(0)
+  createdAt       DateTime       @default(now())
+
+  @@unique([userId, symbol])
+}
+
+// Analyses sauvegardées par l'utilisateur (charte + notes).
+// Phase 3 branchera l'éditeur graphique dessus ; l'API est déjà prête.
+model Analysis {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol      String
+  timeframe   String?
+  direction   String?  // LONG, SHORT, NEUTRAL
+  title       String?
+  notes       String?  @db.Text
+  data        Json?    // annotations de la charte (lignes entry/SL/TP, indicateurs)
+  snapshotUrl String?  // capture PNG de la charte
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
