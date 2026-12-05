@@ -99,8 +99,6 @@ export class DrawingEngine {
     this.requestRender();
   }
 
-  getTool(): DrawingTool { return this.tool; }
-
   setSelected(id: string | null) {
     this.selectedId = id;
     this.requestRender();

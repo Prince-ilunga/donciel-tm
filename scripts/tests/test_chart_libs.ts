@@ -1,7 +1,7 @@
 // Tests de calcul — libs CHART PRO (timeframes, indicators, feed merge).
-import { TIMEFRAMES, aggregate, mergeCandles, toHeikinAshi, weekStart, monthStart } from '../donciel-tm/src/lib/chart/timeframes';
-import { INDICATOR_DEFS, hasMeaningfulVolume } from '../donciel-tm/src/lib/chart/indicators';
-import type { ChartCandle } from '../donciel-tm/src/lib/chart/types';
+import { TIMEFRAMES, aggregate, mergeCandles, toHeikinAshi, weekStart, monthStart } from '../../src/lib/chart/timeframes';
+import { INDICATOR_DEFS, hasMeaningfulVolume } from '../../src/lib/chart/indicators';
+import type { ChartCandle } from '../../src/lib/chart/types';
 
 let pass = 0;
 let fail = 0;
