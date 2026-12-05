@@ -4,7 +4,8 @@
 // → on simule un serveur Deriv WebSocket 100% conforme au protocole.
 import WebSocket, { WebSocketServer } from 'ws';
 
-const PORT = 8765;
+// Port dédié au test : isolé du serveur standalone (8765) utilisé par l'app de validation.
+const PORT = 8766;
 let pass = 0, fail = 0;
 function check(name: string, cond: boolean, extra = '') {
   if (cond) { pass++; console.log(`  ✓ ${name}`); }
