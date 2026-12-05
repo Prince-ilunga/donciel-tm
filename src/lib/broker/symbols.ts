@@ -94,3 +94,108 @@ export const TRADINGVIEW_FALLBACK_SYMBOLS: Record<string, string> = {
 
 /** Granularités de bougies acceptées par l'API Deriv (en secondes). */
 export const DERIV_GRANULARITIES = [60, 120, 180, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400];
+
+// ═════════════════════════════════════════════════════════════
+// Phase 2 — Charte d'analyse : correspondance Deriv ↔ TradingView
+// ═════════════════════════════════════════════════════════════
+
+/** Symboles TradingView officiels pour les actifs Deriv / favoris courants. */
+const TRADINGVIEW_SYMBOL_MAP: Record<string, string> = {
+  // Forex Deriv (frx*)
+  frxXAUUSD: 'OANDA:XAUUSD',
+  frxXAGUSD: 'OANDA:XAGUSD',
+  frxEURUSD: 'OANDA:EURUSD',
+  frxGBPUSD: 'OANDA:GBPUSD',
+  frxUSDJPY: 'OANDA:USDJPY',
+  frxUSDCHF: 'OANDA:USDCHF',
+  frxAUDUSD: 'OANDA:AUDUSD',
+  frxNZDUSD: 'OANDA:NZDUSD',
+  frxUSDCAD: 'OANDA:USDCAD',
+  frxEURGBP: 'OANDA:EURGBP',
+  frxEURJPY: 'OANDA:EURJPY',
+  frxAUDCAD: 'OANDA:AUDCAD',
+  // Crypto Deriv (cry*)
+  cryBTCUSD: 'BITSTAMP:BTCUSD',
+  cryETHUSD: 'BITSTAMP:ETHUSD',
+  cryXRPUSD: 'BITSTAMP:XRPUSD',
+  cryLTCUSD: 'BITSTAMP:LTCUSD',
+  cryBCHUSD: 'BITSTAMP:BCHUSD',
+  cryDOGEUSD: 'COINBASE:DOGEUSD',
+  crySOLUSD: 'COINBASE:SOLUSD',
+  cryADAUSD: 'BITSTAMP:ADAUSD',
+  cryDOTUSD: 'BITSTAMP:DOTUSD',
+  cryLINKUSD: 'BITSTAMP:LINKUSD',
+  // Indices & matières premières (favoris TradingView) — symboles
+  // CAPITALCOM : données CFD libres, cohérentes avec les cotations broker.
+  NAS100: 'CAPITALCOM:US100',
+  US100: 'CAPITALCOM:US100',
+  USTEC: 'CAPITALCOM:US100',
+  NDX: 'CAPITALCOM:US100',
+  US30: 'CAPITALCOM:US30',
+  DJI: 'CAPITALCOM:US30',
+  SPX500: 'CAPITALCOM:US500',
+  US500: 'CAPITALCOM:US500',
+  SPX: 'CAPITALCOM:US500',
+  DE40: 'CAPITALCOM:DE40',
+  DAX: 'CAPITALCOM:DE40',
+  GER40: 'CAPITALCOM:DE40',
+  UK100: 'CAPITALCOM:UK100',
+  JPN225: 'CAPITALCOM:J225',
+  USOIL: 'CAPITALCOM:USOIL',
+  WTI: 'CAPITALCOM:USOIL',
+};
+
+/**
+ * Retourne le symbole TradingView correspondant, ou null si l'actif
+ * (ex: indices synthétiques R_10, Boom/Crash) n'existe pas sur TradingView.
+ * Un symbole déjà préfixé d'une place ("OANDA:XAUUSD") est utilisé tel quel.
+ */
+export function tradingviewSymbolFor(symbol: string): string | null {
+  if (TRADINGVIEW_SYMBOL_MAP[symbol]) return TRADINGVIEW_SYMBOL_MAP[symbol];
+  if (symbol.includes(':')) return symbol;
+  return null;
+}
+
+/** Options d'unité de temps partagées par les deux chartes. */
+export const TF_OPTIONS: Array<{ value: number; label: string; tvInterval: string }> = [
+  { value: 60, label: 'M1', tvInterval: '1' },
+  { value: 300, label: 'M5', tvInterval: '5' },
+  { value: 900, label: 'M15', tvInterval: '15' },
+  { value: 1800, label: 'M30', tvInterval: '30' },
+  { value: 3600, label: 'H1', tvInterval: '60' },
+  { value: 14400, label: 'H4', tvInterval: '240' },
+  { value: 86400, label: 'D1', tvInterval: 'D' },
+];
+
+/** Libellé court d'une granularité (secondes) → M5, H1, D1… */
+export function tfLabelFor(granularity: number): string {
+  const found = TF_OPTIONS.find((tf) => tf.value === granularity);
+  return found ? found.label : `M${Math.round(granularity / 60)}`;
+}
+
+/** Catégorie visuelle d'un actif (pastille de couleur dans la watchlist). */
+export function marketKindOf(symbol: string, source?: string): 'forex' | 'crypto' | 'synthetic' | 'tv' {
+  if (source === 'TRADINGVIEW' || symbol.includes(':')) return 'tv';
+  if (symbol.startsWith('cry')) return 'crypto';
+  if (
+    symbol.startsWith('R_') || symbol.startsWith('1HZ') || symbol.startsWith('BOOM') ||
+    symbol.startsWith('CRASH') || symbol.startsWith('JD') || symbol === 'STEP_IDX'
+  ) {
+    return 'synthetic';
+  }
+  return 'forex';
+}
+
+/**
+ * Actifs TradingView proposés même sans compte Deriv (indices US/EU, pétrole…).
+ * Utilisés par la route instruments publique et l'ajout de favoris.
+ */
+export const TRADINGVIEW_INSTRUMENTS: Array<{ symbol: string; displayName: string }> = [
+  { symbol: 'NAS100', displayName: 'NASDAQ 100' },
+  { symbol: 'US30', displayName: 'Dow Jones 30' },
+  { symbol: 'SPX500', displayName: 'S&P 500' },
+  { symbol: 'DE40', displayName: 'DAX 40' },
+  { symbol: 'UK100', displayName: 'FTSE 100' },
+  { symbol: 'JPN225', displayName: 'Nikkei 225' },
+  { symbol: 'USOIL', displayName: 'WTI Crude Oil' },
+];

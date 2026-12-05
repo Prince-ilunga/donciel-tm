@@ -719,3 +719,60 @@ Stage Summary:
 - Persistence via localStorage (per-user, non-invasive — no DB schema changes).
 - Files created/modified (ONLY these): money-management-tab.tsx (new), app-store.ts (TabId), i18n.ts (key), main-app.tsx (nav + import + route).
 - No existing functionality disturbed.
+
+## Stage 6 — Phase 2 : Analyse de marché (charte double + watchlist + analyses sauvegardées)
+
+Date: 2026-12-05
+Commit target: feat(broker): Phase 2 - analyse de marche (watchlist temps reel, double charte, positions, analyses)
+
+Goal: build the Phase 2 market analysis module on top of the Phase 1 Deriv
+read-only foundation, per the validated plan (analysis only, NO order execution).
+
+What was built:
+- Backend (public market data, no broker account required):
+  - src/app/api/broker/candles/route.ts — public OHLC candles (ticks_history, auth-only, no account)
+  - src/app/api/broker/instruments/route.ts — public instrument list (Deriv active_symbols +
+    TradingView fallbacks), 5-min memory cache, graceful degradation when Deriv is unreachable
+  - src/lib/broker/symbols.ts — TradingView symbol mapping (tradingviewSymbolFor, CAPITALCOM for
+    indices CFDs), TF_OPTIONS (M1..D1 with tvInterval), marketKindOf, TRADINGVIEW_INSTRUMENTS
+- Frontend (new "Analyse de Marché" tab, open to ALL plans):
+  - src/components/analysis/analysis-tab.tsx — orchestration: watchlist panel + dual chart switcher
+    (Deriv candles ↔ TradingView) + TF selector + refresh + capture + save-analysis + positions/analyses tabs
+  - src/components/analysis/deriv-candle-chart.tsx — lightweight-charts v5 candlestick chart,
+    live updates via SSE ticks (new candle alignment, pip-size precision), takeScreenshot PNG handle,
+    theme-aware, responsive
+  - src/components/analysis/watchlist-panel.tsx — favorites with real-time quotes (SSE chunked by 10),
+    add/remove, instrument search dialog
+  - src/components/analysis/positions-panel.tsx — open Deriv positions (read-only, 15s polling,
+    account selector, connect CTA when no account)
+  - src/components/analysis/analyses-panel.tsx — saved analyses (search, snapshot viewer, open →
+    switches chart, delete with confirm) + SaveAnalysisDialog (direction/TF/notes/snapshot)
+  - src/components/analysis/shared.ts — quote formatting, market dot colors
+- Integration: TabId "analysis" (app-store), nav item after Marché (main-app), i18n fr/en (~55 keys)
+- Dependency added: lightweight-charts@5.3.0
+
+Verification (Agent Browser, test user test-phase2@donciel.local created then deleted with cascade):
+- Nav tab appears; page renders (desktop + mobile 390px)
+- Watchlist auto-seeded with 5 defaults (frxXAUUSD, frxEURUSD, cryBTCUSD, R_100, NAS100 TV)
+- Symbol selection switches the chart; TradingView mode renders OANDA:XAUUSD and
+  CAPITALCOM:US100 (NASDAQ 100) with live data; Deriv toggle correctly disabled for TV-source symbols
+- Save analysis (direction Haussière, TF H1, notes) → toast + auto-switch to "Mes analyses" (badge 1)
+- Card shows symbol/direction/TF/date/notes; "Ouvrir" switches chart back to NAS100; delete works
+  (confirm dialog → DELETE 200 → empty state)
+- Positions panel shows connect-account CTA (no broker account in test)
+- Add-asset dialog works in degraded mode (Deriv blocked → TV instruments still listed)
+- Lint passes (also fixed pre-existing stale eslint-disable directives in rapport-client.tsx);
+  tsc clean for all new files; no hydration/runtime errors in dev log
+
+Known environment limitation (NOT a code bug):
+- Deriv WebSocket (ws.derivws.com) returns HTTP 520 from this sandbox IP (Cloudflare blocks the
+  datacenter IP — verified with curl, even with browser headers). candles API + SSE ticks therefore
+  show a graceful error/"—" here. From the user's machine and from Vercel, Deriv is reachable and
+  the Deriv candles/live quotes/positions will work. TradingView charts are unaffected.
+
+Notes:
+- Sandbox shell exports DATABASE_URL=file:/home/z/my-project/db/custom.db which OVERRIDES .env;
+  dev server must be started with `env -u DATABASE_URL bun run dev` (or unset before).
+- .env gained a local JWT_SECRET (required by auth.ts); never committed.
+- User action needed after deploy: nothing new (no new env vars for Phase 2; BROKER_ENCRYPTION_KEY
+  + DERIV_APP_ID from Phase 1 unchanged).

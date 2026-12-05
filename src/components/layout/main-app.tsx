@@ -36,6 +36,7 @@ import {
   PlayCircle,
   Brain,
   Landmark,
+  CandlestickChart,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import React, { useState, useCallback, useEffect } from "react";
@@ -60,6 +61,7 @@ import { DisciplineTab } from "@/components/discipline/discipline-tab";
 import { LeaderboardTab } from "@/components/discipline/leaderboard-tab";
 import { CoachTab } from "@/components/coach/coach-tab";
 import { BrokerTab } from "@/components/broker/broker-tab";
+import { AnalysisTab } from "@/components/analysis/analysis-tab";
 import { DoncielLogo } from "@/components/shared/donciel-logo";
 
 const navItems: { id: TabId; icon: typeof LayoutDashboard; key: string; adminOnly?: boolean }[] = [
@@ -74,6 +76,7 @@ const navItems: { id: TabId; icon: typeof LayoutDashboard; key: string; adminOnl
   { id: "discipline", icon: ShieldAlert, key: "disciplineTab" },
   { id: "notes", icon: StickyNote, key: "prepNotes" },
   { id: "news", icon: Activity, key: "newsFundamental" },
+  { id: "analysis", icon: CandlestickChart, key: "analysisTab" },
   { id: "broker", icon: Landmark, key: "brokerTab" },
   { id: "playbook", icon: BookOpen, key: "playbook" },
   { id: "money", icon: Wallet, key: "moneyManagement" },
@@ -175,6 +178,7 @@ export function MainApp() {
       case "timing": return <TimingTab />;
       case "notes": return <NotesTab />;
       case "news": return <NewsTab />;
+      case "analysis": return <AnalysisTab />;
       case "broker": return <BrokerTab />;
       case "playbook": return <PlaybookTab />;
       case "money": return <MoneyManagementTab />;

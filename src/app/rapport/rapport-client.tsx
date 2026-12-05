@@ -119,7 +119,6 @@ export default function RapportClient() {
         const res = await fetch('/api/auth/me');
         if (!res.ok) {
           // Redirection dure intentionnelle (purge complète de l'état client)
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           window.location.href = '/login';
           return;
         }
@@ -128,7 +127,6 @@ export default function RapportClient() {
         setLanguage(data?.user?.language === 'en' ? 'en' : 'fr');
         setAuthed(true);
       } catch {
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.href = '/login';
       }
     })();
