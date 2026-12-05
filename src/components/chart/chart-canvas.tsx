@@ -847,7 +847,9 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
   }, [resolvedTheme]);
 
   return (
-    <div className={`relative ${className ?? ''}`} data-testid="donciel-chart-canvas">
+    // Le composant parent contrôle le positionnement (absolute inset-0) —
+    // ne pas fusionner avec `relative` (conflit de classes Tailwind).
+    <div className={className ?? 'h-full w-full relative'} data-testid="donciel-chart-canvas">
       {/* Légende OHLC */}
       <div className="absolute top-2 left-3 z-20 pointer-events-none flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-foreground/80 bg-background/60 backdrop-blur-sm rounded-md px-2 py-1 border border-border/40">
         <span className="font-semibold text-foreground">{useChartStore.getState().symbolName} · {tfBySeconds(timeframe)?.label ?? timeframe}</span>
