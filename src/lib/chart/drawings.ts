@@ -65,7 +65,8 @@ export class DrawingEngine {
     this.bridge = bridge;
     this.cbs = cbs;
     this.symbol = symbol;
-    this.getTool = toolProvider ?? (() => this.tool);
+    // L'outil peut venir du 5e paramètre ou des callbacks (cbs.getTool).
+    this.getTool = toolProvider ?? cbs.getTool ?? (() => this.tool);
     this.attach();
     this.disposers.push(bridge.onViewChange(() => this.requestRender()));
   }
