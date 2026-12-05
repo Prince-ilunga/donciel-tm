@@ -53,15 +53,14 @@ import { NotesTab } from "@/components/notes/notes-tab";
 import { AdminTab } from "@/components/admin/admin-tab";
 import { RoleManagementTab } from "@/components/admin/role-management-tab";
 import { NewsTab } from "@/components/news/news-tab";
-import { PlaybookTab } from "@/components/playbook/playbook-tab";
 import { MoneyManagementTab } from "@/components/money-management/money-management-tab";
+import { PlaybookTab } from "@/components/playbook/playbook-tab";
 import { PnlCalendarTab } from "@/components/calendar/pnl-calendar-tab";
 import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { DisciplineTab } from "@/components/discipline/discipline-tab";
 import { LeaderboardTab } from "@/components/discipline/leaderboard-tab";
 import { CoachTab } from "@/components/coach/coach-tab";
-import { BrokerTab } from "@/components/broker/broker-tab";
-import { AnalysisTab } from "@/components/analysis/analysis-tab";
+import { ChartTab } from "@/components/chart/chart-tab";
 import { DoncielLogo } from "@/components/shared/donciel-logo";
 
 const navItems: { id: TabId; icon: typeof LayoutDashboard; key: string; adminOnly?: boolean }[] = [
@@ -76,8 +75,7 @@ const navItems: { id: TabId; icon: typeof LayoutDashboard; key: string; adminOnl
   { id: "discipline", icon: ShieldAlert, key: "disciplineTab" },
   { id: "notes", icon: StickyNote, key: "prepNotes" },
   { id: "news", icon: Activity, key: "newsFundamental" },
-  { id: "analysis", icon: CandlestickChart, key: "analysisTab" },
-  { id: "broker", icon: Landmark, key: "brokerTab" },
+  { id: "chart", icon: CandlestickChart, key: "chartTab" },
   { id: "playbook", icon: BookOpen, key: "playbook" },
   { id: "money", icon: Wallet, key: "moneyManagement" },
   { id: "leaderboard", icon: Trophy, key: "leaderboardTab" },
@@ -178,8 +176,7 @@ export function MainApp() {
       case "timing": return <TimingTab />;
       case "notes": return <NotesTab />;
       case "news": return <NewsTab />;
-      case "analysis": return <AnalysisTab />;
-      case "broker": return <BrokerTab />;
+      case "chart": return <ChartTab />;
       case "playbook": return <PlaybookTab />;
       case "money": return <MoneyManagementTab />;
       case "calendar": return <PnlCalendarTab />;
