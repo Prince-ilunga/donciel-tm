@@ -160,3 +160,10 @@ export const useChartStore = create<ChartState>((set, get) => ({
   setWorkspaces: (workspaces) => set({ workspaces }),
   setActiveWorkspace: (activeWorkspaceId) => set({ activeWorkspaceId }),
 }));
+
+// Hook d'inspection/devtools client : expose l'état de la charte pour les
+// tests automatisés et le débogage. État UI uniquement — aucune donnée
+// sensible (le flux de prix ne transite pas par ce store).
+if (typeof window !== 'undefined') {
+  (window as unknown as { __doncielChart?: unknown }).__doncielChart = useChartStore;
+}
