@@ -198,15 +198,15 @@ export class DrawingEngine {
     const hit = this.hitTest(x, y);
     this.cbs.onSelect(hit?.id ?? null);
     this.selectedId = hit?.id ?? null;
-    if (hit) {
-      const d = this.drawings.find((x2) => x2.id === hit.id);
-      if (d && !d.locked) {
-        this.drag = { id: d.id, handle: hit.handle, lastPt: pt, orig: JSON.parse(JSON.stringify(d)) };
-        this.panMoved = false;
-        this.canvas.style.cursor = 'grabbing';
-        this.canvas.setPointerCapture(e.pointerId);
+      if (hit) {
+        const d = this.drawings.find((x2) => x2.id === hit.id);
+        if (d && !d.locked) {
+          this.drag = { id: d.id, handle: hit.handle, lastPt: pt, orig: JSON.parse(JSON.stringify(d)) };
+          this.panMoved = false;
+          this.canvas.style.cursor = 'grabbing';
+          try { this.canvas.setPointerCapture(e.pointerId); } catch { /* pointeur non actif (tests synthétiques) */ }
+        }
       }
-    }
     this.requestRender();
   }
 
