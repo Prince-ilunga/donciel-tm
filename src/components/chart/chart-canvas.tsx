@@ -696,6 +696,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
           }
         },
         onSelect: (id) => useChartStore.getState().selectDrawing(id),
+        getTool: () => useChartStore.getState().activeTool,
       },
       symbol
     );
@@ -703,6 +704,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
       // Rendu des séries d'indicateurs déjà géré par LWC ; rien à faire ici.
     });
     engineRef.current = engine;
+    // Hook devtools/tests : moteur de dessins inspectable côté client.
+    (window as unknown as { __doncielChartEngine?: unknown }).__doncielChartEngine = engine;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildBridge]);
 

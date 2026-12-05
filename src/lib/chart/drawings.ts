@@ -26,6 +26,8 @@ export interface ChartBridge {
 export interface DrawingEngineCallbacks {
   /** Engage le dessin dans le store (avec historique undo/redo). */
   onCommit: (drawing: Drawing) => void;
+  /** Outil actif lu à chaque événement (source de vérité fraîche, sans course d'effet). */
+  getTool?: () => DrawingTool;
   /** Notifie la sélection (pour l'UI : propriétés, suppression). */
   onSelect: (id: string | null) => void;
   /** Déplacement/redimension d'un dessin existant (commit immédiat, undo). */
@@ -53,8 +55,9 @@ export class DrawingEngine {
   private raf = 0;
   private previewPt: DrawingPoint | null = null;
   private renderCallback: () => void = () => {};
+  private getTool: () => DrawingTool;
 
-  constructor(canvas: HTMLCanvasElement, bridge: ChartBridge, cbs: DrawingEngineCallbacks, symbol: string) {
+  constructor(canvas: HTMLCanvasElement, bridge: ChartBridge, cbs: DrawingEngineCallbacks, symbol: string, toolProvider?: () => DrawingTool) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D indisponible');
@@ -62,6 +65,7 @@ export class DrawingEngine {
     this.bridge = bridge;
     this.cbs = cbs;
     this.symbol = symbol;
+    this.getTool = toolProvider ?? (() => this.tool);
     this.attach();
     this.disposers.push(bridge.onViewChange(() => this.requestRender()));
   }
@@ -159,11 +163,13 @@ export class DrawingEngine {
 
   private onDown(e: PointerEvent) {
     if (e.button !== 0) return;
+    const tool = this.getTool();
     const { x, y } = this.localPos(e);
     const pt = this.pxToPt(x, y);
     if (!pt) return;
 
-    if (this.tool !== 'cursor') {
+    if (tool !== 'cursor') {
+      this.tool = tool;
       // Outil actif : accumulation des points selon l'outil.
       this.pending.push(pt);
       const need = toolPointCount(this.tool);
@@ -207,7 +213,7 @@ export class DrawingEngine {
 
   private onMove(e: PointerEvent) {
     const { x, y } = this.localPos(e);
-    if (this.tool !== 'cursor' && this.pending.length > 0) {
+    if (this.getTool() !== 'cursor' && this.pending.length > 0) {
       const pt = this.pxToPt(x, y);
       if (pt) { this.previewPt = pt; this.requestRender(); }
       return;
@@ -234,7 +240,7 @@ export class DrawingEngine {
       return;
     }
     // Survol : curseur main sur un objet.
-    if (this.tool === 'cursor') {
+    if (this.getTool() === 'cursor') {
       const hit = this.hitTest(x, y);
       this.canvas.style.cursor = hit ? 'pointer' : 'default';
     }
