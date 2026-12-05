@@ -46,6 +46,11 @@ model User {
   brokerAccounts BrokerAccount[]
   watchlistItems WatchlistItem[]
   analyses      Analysis[]
+
+  // ─── DONCIEL CHART PRO ─────────────────────────────────────
+  chartWorkspaces  ChartWorkspace[]
+  customIndicators CustomIndicator[]
+  chartAlerts      ChartAlert[]
 }
 
 // Demandes de paiement mobile money (M-Pesa / Airtel / Orange)
@@ -404,3 +409,61 @@ model Analysis {
   updatedAt   DateTime @updatedAt
 }
 
+
+// ═════════════════════════════════════════════════════════════
+// DONCIEL CHART PRO — workspaces, indicateurs personnalisés, alertes
+// ═════════════════════════════════════════════════════════════
+
+// Workspaces de charte nommés (instrument, unité de temps, indicateurs,
+// dessins, panneaux). Chaque utilisateur ne voit que les siens.
+model ChartWorkspace {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  symbol      String   @default("frxXAUUSD")
+  timeframe   Int      @default(3600) // secondes (60 → 2592000)
+  chartType   String   @default("candles") // candles, heikin, line, area, baseline, bars, hollow
+  indicators  Json     @default("[]") // [{ id, type, params, color, enabled, pane }]
+  drawings    Json     @default("[]") // objets de dessin associés au symbole courant
+  panelConfig Json     @default("{}") // watchlist, préférences, panneaux
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, name])
+}
+
+// Indicateurs personnalisés créés dans DONCIEL INDICATOR LAB.
+// Le code est exécuté côté client dans un Web Worker isolé (sans réseau,
+// sans DOM, terminé sur timeout) — jamais côté serveur.
+model CustomIndicator {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  code      String   @db.Text
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, name])
+}
+
+// Alertes de charte (prix, croissements, conditions d'indicateurs).
+// Évaluées côté client pendant que l'app est ouverte ; l'historique de
+// déclenchement est persisté.
+model ChartAlert {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  symbol          String
+  timeframe       Int       @default(3600)
+  condition       Json      // { type, value, indicator?, params? }
+  active          Boolean   @default(true)
+  triggerHistory  Json      @default("[]") // [{ at, price, value }]
+  lastTriggeredAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}

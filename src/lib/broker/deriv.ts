@@ -330,15 +330,19 @@ export class DerivClient {
       }));
   }
 
-  /** Bougies OHLC via ticks_history. Granularité en secondes (60 → 86400). */
-  async getCandles(symbol: string, granularity = 3600, count = 300): Promise<BrokerCandle[]> {
-    const res = await this.request<{ candles?: Array<{ epoch: number; open: string; high: string; low: string; close: string }> }>(
+  /**
+   * Bougies OHLC via ticks_history. Granularité en secondes (60 → 86400).
+   * `end` : epoch (secondes) du segment demandé — permet la pagination
+   * historique cursor-based de DONCIEL CHART PRO. Absent → 'latest'.
+   */
+  async getCandles(symbol: string, granularity = 3600, count = 300, end?: number): Promise<BrokerCandle[]> {
+    const res = await this.request<{ candles?: Array<{ epoch: number; open: string; high: string; low: string; close: string; volume?: string }> }>(
       'ticks_history',
       {
         ticks_history: symbol,
         adjust_start_time: 1,
         count: Math.min(Math.max(count, 60), 1000),
-        end: 'latest',
+        end: typeof end === 'number' && Number.isFinite(end) && end > 0 ? Math.floor(end) : 'latest',
         style: 'candles',
         granularity,
       }
@@ -349,6 +353,7 @@ export class DerivClient {
       high: parseFloat(c.high),
       low: parseFloat(c.low),
       close: parseFloat(c.close),
+      volume: c.volume !== undefined ? parseFloat(c.volume) : undefined,
     }));
   }
 

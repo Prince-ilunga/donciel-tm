@@ -4,9 +4,11 @@ import { DerivClient } from '@/lib/broker/deriv';
 import { DERIV_GRANULARITIES } from '@/lib/broker/symbols';
 
 // ─── GET : bougies OHLC publiques (ticks_history Deriv, sans compte) ───
-// Query: ?symbol=frxXAUUSD&granularity=3600&count=300
+// Query: ?symbol=frxXAUUSD&granularity=3600&count=300[&end=<epoch>]
+// `end` (epoch secondes) : pagination cursor-based de l'historique —
+// utilisé par DONCIEL CHART PRO pour le chargement progressif. Absent → latest.
 // Les données de marché Deriv sont publiques : aucune connexion de compte
-// n'est requise. Utilisé par la charte d'ANALYSE — aucun ordre n'est possible.
+// n'est requise. Aucun ordre n'est possible.
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,6 +21,8 @@ export async function GET(request: NextRequest) {
     const symbol = searchParams.get('symbol');
     const granularity = Number(searchParams.get('granularity') || 3600);
     const count = Number(searchParams.get('count') || 300);
+    const endRaw = searchParams.get('end');
+    const end = endRaw ? Number(endRaw) : undefined;
 
     if (!symbol) {
       return NextResponse.json({ error: 'Paramètre symbol requis' }, { status: 400 });
@@ -29,11 +33,14 @@ export async function GET(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (end !== undefined && (!Number.isFinite(end) || end <= 0)) {
+      return NextResponse.json({ error: 'Paramètre end invalide (epoch secondes attendu)' }, { status: 400 });
+    }
 
     const client = new DerivClient(null);
     try {
-      const candles = await client.getCandles(symbol, granularity, count);
-      return NextResponse.json({ symbol, granularity, candles });
+      const candles = await client.getCandles(symbol, granularity, count, end);
+      return NextResponse.json({ symbol, granularity, end: end ?? 'latest', candles });
     } finally {
       client.close();
     }

@@ -14,6 +14,8 @@ export interface BrokerCandle {
   high: number;
   low: number;
   close: number;
+  /** Volume fourni par Deriv quand disponible (0 ou absent sinon). */
+  volume?: number;
 }
 
 /** Cotation temps réel. */
