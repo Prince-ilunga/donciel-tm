@@ -51,6 +51,8 @@ export async function PATCH(
       data.lastError = null;
       data.currency = test.currency || account.currency;
       data.balance = test.balance ?? account.balance;
+      data.scopes = test.scopes && test.scopes.length > 0 ? test.scopes.join(',') : account.scopes;
+      data.isVirtual = test.isVirtual ?? account.isVirtual;
       data.lastSyncAt = new Date();
     }
 

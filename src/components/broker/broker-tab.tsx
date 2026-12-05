@@ -30,6 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import {
   Landmark,
   Plus,
@@ -56,6 +57,8 @@ interface BrokerAccount {
   currency: string | null;
   balance: number | null;
   equity: number | null;
+  scopes: string | null;
+  isVirtual: boolean;
   lastSyncAt: string | null;
   createdAt: string;
   _count?: { trades: number };
@@ -122,6 +125,9 @@ export function BrokerTab() {
   // Analyses
   const [analyses, setAnalyses] = useState<Analysis[]>([]);
 
+  // Soldes EN DIRECT (SSE par compte actif)
+  const [liveBalances, setLiveBalances] = useState<Record<string, { balance: number; currency: string }>>({});
+
   // ─── Data fetching ───────────────────────────────────────────────
   const loadAccounts = useCallback(async () => {
     setAccountsLoading(true);
@@ -157,6 +163,29 @@ export function BrokerTab() {
     loadWatchlist();
     loadAnalyses();
   }, [loadAccounts, loadWatchlist, loadAnalyses]);
+
+  // ─── Solde en direct : un flux SSE par compte actif ──────────────
+  const activeAccountIds = useMemo(
+    () => accounts.filter((a) => a.status === "active").map((a) => a.id).join(","),
+    [accounts]
+  );
+  useEffect(() => {
+    if (!activeAccountIds) return;
+    const ids = activeAccountIds.split(",");
+    const sources: EventSource[] = [];
+    for (const id of ids) {
+      const es = new EventSource(`/api/broker/accounts/${id}/balance-stream`);
+      es.addEventListener("balance", (ev) => {
+        try {
+          const data = JSON.parse((ev as MessageEvent).data) as { balance: number; currency: string };
+          setLiveBalances((prev) => ({ ...prev, [id]: { balance: data.balance, currency: data.currency } }));
+        } catch { /* ignore */ }
+      });
+      es.addEventListener("error", () => es.close());
+      sources.push(es);
+    }
+    return () => sources.forEach((es) => es.close());
+  }, [activeAccountIds]);
 
   // ─── Actions ─────────────────────────────────────────────────────
   const handleAddAccount = async () => {
@@ -344,7 +373,7 @@ export function BrokerTab() {
             </CardTitle>
             <CardDescription className="flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
-              Lecture seule — aucune exécution possible
+              {tr("brokerAccountsDesc2")}
             </CardDescription>
           </div>
           <Button size="sm" onClick={() => setAddOpen(true)}>
@@ -371,6 +400,11 @@ export function BrokerTab() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold">{acc.label}</span>
                       <Badge variant="outline" className="text-[10px] font-mono">DERIV</Badge>
+                      {acc.isVirtual && (
+                        <Badge variant="outline" className="text-[10px] bg-sky-600/10 text-sky-700 dark:text-sky-400 border-sky-600/30">
+                          {tr("brokerVirtualBadge")}
+                        </Badge>
+                      )}
                       {acc.status === "active" ? (
                         <Badge className="bg-green-600/15 text-green-700 dark:text-green-400 border-green-600/30 text-[10px]">
                           {tr("brokerStatusActive")}
@@ -384,13 +418,49 @@ export function BrokerTab() {
                           {tr("brokerStatusDisabled")}
                         </Badge>
                       )}
+                      {/* Permission du token : Commerce = trading DTrader */}
+                      {(() => {
+                        const scopes = (acc.scopes || "").split(",").map((s) => s.trim());
+                        const canTrade = scopes.includes("trade") || scopes.includes("admin");
+                        return (
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[10px]",
+                              canTrade
+                                ? "bg-amber-600/10 text-amber-700 dark:text-amber-400 border-amber-600/30"
+                                : "bg-muted text-muted-foreground"
+                            )}
+                          >
+                            {canTrade
+                              ? tr("brokerScopeTrade")
+                              : scopes.includes("read")
+                                ? tr("brokerScopeRead")
+                                : tr("brokerScopeNone")}
+                          </Badge>
+                        );
+                      })()}
                     </div>
-                    <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
-                      <span>
+                    <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 items-center">
+                      <span className="flex items-center gap-1.5">
                         {tr("brokerBalance")}:{" "}
-                        <span className="font-medium text-foreground">
-                          {acc.balance != null ? `${acc.balance.toFixed(2)} ${acc.currency || ""}` : "—"}
+                        <span className="font-medium text-foreground font-mono tabular-nums">
+                          {liveBalances[acc.id]
+                            ? liveBalances[acc.id].balance.toFixed(2)
+                            : acc.balance != null
+                              ? acc.balance.toFixed(2)
+                              : "—"}{" "}
+                          {liveBalances[acc.id]?.currency || acc.currency || ""}
                         </span>
+                        {liveBalances[acc.id] && (
+                          <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wide text-green-600 dark:text-green-400">
+                            <span className="relative flex h-1.5 w-1.5">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75" />
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-green-500" />
+                            </span>
+                            {tr("brokerLiveDot")}
+                          </span>
+                        )}
                       </span>
                       {acc._count && (
                         <span>

@@ -6,15 +6,26 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAppStore } from "@/stores/app-store";
 import { toast } from "sonner";
-import { Eye, Landmark, RefreshCw, ShieldCheck } from "lucide-react";
+import { Eye, Landmark, RefreshCw, ShieldCheck, XCircle, Loader2 } from "lucide-react";
 import type { BrokerPosition } from "@/lib/broker/types";
 import { formatQuote, type LiveQuote } from "./shared";
 
 // ═════════════════════════════════════════════════════════════
-// Positions en cours (Lecture seule) — portfolio Deriv enrichi.
-// Aucune action d'ordre : ouverture/clôture impossibles ici.
+// Positions en cours — portfolio Deriv enrichi.
+// Lecture pour tous ; la clôture (sell at market) n'est disponible
+// que pour les comptes dont le token a la permission « Commerce ».
 // ═════════════════════════════════════════════════════════════
 
 export interface BrokerAccountLite {
@@ -23,15 +34,25 @@ export interface BrokerAccountLite {
   status: string;
   currency: string | null;
   balance: number | null;
+  scopes?: string | null;
+  isVirtual?: boolean;
 }
 
 interface PositionsPanelProps {
   accounts: BrokerAccountLite[];
   tr: (key: string) => string;
   language: "fr" | "en";
+  /** Changement de valeur → rechargement immédiat des positions. */
+  refreshSignal?: number;
 }
 
-export function PositionsPanel({ accounts, tr, language }: PositionsPanelProps) {
+function accountCanTrade(a: BrokerAccountLite): boolean {
+  if (a.status !== "active") return false;
+  const scopes = (a.scopes || "").split(",").map((s) => s.trim());
+  return scopes.includes("trade") || scopes.includes("admin");
+}
+
+export function PositionsPanel({ accounts, tr, language, refreshSignal }: PositionsPanelProps) {
   const { setActiveTab } = useAppStore();
   const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active"), [accounts]);
   const [accountId, setAccountId] = useState<string | null>(null);
@@ -44,8 +65,42 @@ export function PositionsPanel({ accounts, tr, language }: PositionsPanelProps) 
     () => activeAccounts.find((a) => a.id === accountId)?.id ?? activeAccounts[0]?.id ?? null,
     [activeAccounts, accountId]
   );
+  const canClose = useMemo(
+    () => !!effectiveAccountId && accountCanTrade(accounts.find((a) => a.id === effectiveAccountId) as BrokerAccountLite),
+    [accounts, effectiveAccountId]
+  );
 
-  // Polling des positions (15 s) + rafraîchissement manuel
+  // ─── Clôture d'une position ────────────────────────────────
+  const [closingId, setClosingId] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+
+  const handleClosePosition = async () => {
+    if (!effectiveAccountId || !closingId) return;
+    setClosing(true);
+    try {
+      const res = await fetch(`/api/broker/accounts/${effectiveAccountId}/sell`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contractId: closingId, confirm: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.sell) {
+        toast.success(
+          tr("tradeCloseSuccess").replace("{price}", `${data.sell.sellPrice.toFixed(2)} ${positions.find((p) => p.positionId === closingId)?.currency || ""}`)
+        );
+        setClosingId(null);
+        setRefreshKey((k) => k + 1);
+      } else {
+        toast.error(data.error || tr("tradeCloseFailed"));
+      }
+    } catch {
+      toast.error(tr("tradeCloseFailed"));
+    } finally {
+      setClosing(false);
+    }
+  };
+
+  // Polling des positions (15 s) + rafraîchissement manuel + signal externe
   useEffect(() => {
     if (!effectiveAccountId) return;
     let cancelled = false;
@@ -67,7 +122,7 @@ export function PositionsPanel({ accounts, tr, language }: PositionsPanelProps) 
       cancelled = true;
       clearInterval(timer);
     };
-  }, [effectiveAccountId, refreshKey]);
+  }, [effectiveAccountId, refreshKey, refreshSignal]);
 
   if (activeAccounts.length === 0) {
     return (
@@ -112,7 +167,7 @@ export function PositionsPanel({ accounts, tr, language }: PositionsPanelProps) 
             </CardTitle>
             <CardDescription className="flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-green-600 shrink-0" />
-              {tr("analysisPositionsDesc")}
+              {canClose ? tr("tradeDesc") : tr("analysisPositionsDesc")}
             </CardDescription>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -199,18 +254,31 @@ export function PositionsPanel({ accounts, tr, language }: PositionsPanelProps) 
                       </span>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p
-                      className={`font-mono tabular-nums font-semibold ${
-                        (p.profit ?? 0) >= 0
-                          ? "text-green-600 dark:text-green-400"
-                          : "text-red-600 dark:text-red-400"
-                      }`}
-                    >
-                      {(p.profit ?? 0) >= 0 ? "+" : ""}
-                      {(p.profit ?? 0).toFixed(2)} {p.currency}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">{tr("analysisPositionProfit")}</p>
+                  <div className="text-right shrink-0 flex items-center gap-2">
+                    <div>
+                      <p
+                        className={`font-mono tabular-nums font-semibold ${
+                          (p.profit ?? 0) >= 0
+                            ? "text-green-600 dark:text-green-400"
+                            : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {(p.profit ?? 0) >= 0 ? "+" : ""}
+                        {(p.profit ?? 0).toFixed(2)} {p.currency}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">{tr("analysisPositionProfit")}</p>
+                    </div>
+                    {canClose && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[11px] text-red-600 hover:text-red-700 hover:border-red-600/40"
+                        onClick={() => setClosingId(p.positionId)}
+                      >
+                        <XCircle className="h-3.5 w-3.5 mr-1" />
+                        {tr("tradeClose")}
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -231,6 +299,32 @@ export function PositionsPanel({ accounts, tr, language }: PositionsPanelProps) 
           </p>
         )}
       </CardContent>
+
+      {/* Alert : clôture d'une position */}
+      <AlertDialog open={!!closingId} onOpenChange={(open) => !open && setClosingId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tr("tradeCloseTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tr("tradeCloseDesc").replace("{id}", closingId ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tr("tradeCancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleClosePosition();
+              }}
+              disabled={closing}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {closing && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
+              {tr("tradeCloseConfirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

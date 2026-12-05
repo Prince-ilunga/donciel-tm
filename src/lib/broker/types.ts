@@ -1,6 +1,8 @@
 // ═════════════════════════════════════════════════════════════
-// Types partagés de la couche broker — Phase 1 : Deriv lecture seule
-// Aucune fonction d'exécution d'ordre n'existe volontairement.
+// Types partagés de la couche broker.
+// Phase 1 : Deriv lecture seule (quotes, candles, positions, balance).
+// Phase 3 : trading DTrader (options / multiplicateurs / synthétiques)
+//           derrière le scope "trade" du token — jamais de MT5.
 // ═════════════════════════════════════════════════════════════
 
 export type BrokerPlatform = 'DERIV' | 'DERIV_MT5' | 'WELTRADE_MT5';
@@ -24,6 +26,15 @@ export interface BrokerQuote {
 }
 
 export type QuoteCallback = (quote: BrokerQuote) => void;
+
+/** Mise à jour de solde (flux temps réel). */
+export interface BrokerBalanceUpdate {
+  balance: number;
+  currency: string;
+  loginId?: string;
+}
+
+export type BalanceCallback = (update: BrokerBalanceUpdate) => void;
 
 /** Instrument (actif) proposé par le broker. */
 export interface BrokerInstrument {
@@ -70,12 +81,71 @@ export interface BrokerClosedTrade {
   longcode?: string;
 }
 
-/** Résultat d'un test de connexion (aucun ordre, lecture uniquement). */
+/** Résultat d'un test de connexion (lecture uniquement). */
 export interface BrokerConnectionTest {
   ok: boolean;
   loginId?: string;
   currency?: string;
   balance?: number;
   isVirtual?: boolean;
+  scopes?: string[];
   error?: string;
+}
+
+// ═════════════════════════════════════════════════════════════
+// Phase 3 — Trading DTrader (options / multiplicateurs)
+// ═════════════════════════════════════════════════════════════
+
+/** Types de contrats exposés par le ticket de trading. */
+export type BrokerContractType = 'MULTUP' | 'MULTDOWN' | 'CALL' | 'PUT';
+
+/** Paramètres d'un ordre DTrader (proposal → buy). */
+export interface BrokerTradeTicket {
+  contractType: BrokerContractType;
+  symbol: string;
+  stake: number;
+  currency: string;
+  /** Multiplicateur (MULTUP/MULTDOWN uniquement) : 10..1000. */
+  multiplier?: number;
+  /** Durée (CALL/PUT) : nombre de ticks ou de minutes. */
+  duration?: number;
+  durationUnit?: 't' | 'm';
+  /** SL/TP absolus (multiplicateurs, fournis ensemble). */
+  stopLoss?: number;
+  takeProfit?: number;
+  /** Deal cancellation (protection, frais ~0.5%) — multiplicateurs. */
+  dealCancellation?: boolean;
+}
+
+/** Aperçu d'un contrat avant exécution (proposal). */
+export interface BrokerProposal {
+  proposalId: string;
+  askPrice: number;
+  payout: number;
+  spotPrice: number;
+  currency: string;
+  longcode: string;
+  commission?: number;
+}
+
+/** Résultat d'une exécution (buy). */
+export interface BrokerBuyResult {
+  contractId: string;
+  transactionId?: string;
+  buyPrice: number;
+  payout: number;
+  purchaseTime?: number;
+  longcode?: string;
+  balanceAfter?: number;
+  startTime?: number;
+  symbol: string;
+  contractType: string;
+}
+
+/** Résultat d'une clôture (sell at market). */
+export interface BrokerSellResult {
+  contractId: string;
+  sellPrice: number;
+  profit?: number;
+  balanceAfter?: number;
 }

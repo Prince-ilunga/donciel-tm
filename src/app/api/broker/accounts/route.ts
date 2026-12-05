@@ -27,6 +27,8 @@ export async function GET() {
         currency: true,
         balance: true,
         equity: true,
+        scopes: true,
+        isVirtual: true,
         lastSyncAt: true,
         createdAt: true,
         _count: { select: { trades: true } },
@@ -73,7 +75,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: `Connexion Deriv échouée : ${test.error || 'token invalide'}. ` +
-            'Vérifie que le token est actif et possède les autorisations "read" + "trading_information".',
+            'Vérifie que le token est actif et possède les autorisations "Lecture" + "Informations sur les transactions".',
+        },
+        { status: 400 }
+      );
+    }
+
+    // Avertissement scopes : la Lecture est le minimum requis. Le scope
+    // "trade" (Commerce) est optionnel — il débloque le trading DTrader.
+    const scopes = test.scopes || [];
+    if (!scopes.includes('read') && !scopes.includes('admin')) {
+      return NextResponse.json(
+        {
+          error: 'Ce token n\'a pas l\'autorisation "Lecture". Crée un token avec au moins "Lecture" + "Informations sur les transactions" cochées.',
         },
         { status: 400 }
       );
@@ -98,6 +112,8 @@ export async function POST(request: NextRequest) {
         currency: test.currency || null,
         balance: test.balance ?? null,
         equity: test.balance ?? null,
+        scopes: scopes.length > 0 ? scopes.join(',') : null,
+        isVirtual: test.isVirtual ?? false,
         lastSyncAt: new Date(),
       },
       select: {
@@ -107,6 +123,8 @@ export async function POST(request: NextRequest) {
         status: true,
         currency: true,
         balance: true,
+        scopes: true,
+        isVirtual: true,
         createdAt: true,
       },
     });
@@ -116,6 +134,7 @@ export async function POST(request: NextRequest) {
       info: {
         loginId: test.loginId,
         isVirtual: test.isVirtual,
+        scopes,
       },
     });
   } catch (error) {

@@ -18,6 +18,7 @@ import {
   RefreshCw,
   ShieldCheck,
   MousePointerClick,
+  Zap,
 } from "lucide-react";
 
 import { TradingViewChart } from "@/components/playbook/tradingview-chart";
@@ -25,15 +26,17 @@ import { DerivCandleChart, type DerivCandleChartHandle } from "./deriv-candle-ch
 import { WatchlistPanel } from "./watchlist-panel";
 import { PositionsPanel, type BrokerAccountLite } from "./positions-panel";
 import { AnalysesPanel, SaveAnalysisDialog, type AnalysisItem } from "./analyses-panel";
+import { TradingTicket } from "./trading-ticket";
 import { tradingviewSymbolFor, TF_OPTIONS, tfLabelFor } from "@/lib/broker/symbols";
 import { formatQuote, type LiveQuote, type WatchItem } from "./shared";
 
 // ═════════════════════════════════════════════════════════════
-// Analyse de marché (Phase 2) :
+// Analyse de marché :
 // - Watchlist temps réel avec favoris (Deriv + TradingView)
 // - Double charte commutable : TradingView ↔ chandeliers Deriv
-// - Positions en cours (lecture seule) + analyses sauvegardées
-// Aucune exécution d'ordre n'existe dans ce module.
+// - Positions en cours + analyses sauvegardées
+// - Trading DTrader (Phase 3) : ticket avec double confirmation,
+//   réservé aux tokens avec la permission « Commerce ».
 // ═════════════════════════════════════════════════════════════
 
 type ChartMode = "tv" | "deriv";
@@ -91,6 +94,18 @@ export function AnalysisTab() {
   const [saveNonce, setSaveNonce] = useState(0);
   const [pendingSnapshot, setPendingSnapshot] = useState<string | null>(null);
   const [bottomTab, setBottomTab] = useState("positions");
+  const [positionsRefresh, setPositionsRefresh] = useState(0);
+
+  // Comptes autorisant le trading DTrader (scope « Commerce »)
+  const tradingAccounts = useMemo(
+    () =>
+      accounts.filter((a) => {
+        if (a.status !== "active") return false;
+        const scopes = (a.scopes || "").split(",").map((s) => s.trim());
+        return scopes.includes("trade") || scopes.includes("admin");
+      }),
+    [accounts]
+  );
 
   // ─── Chargements ──────────────────────────────────────────
   const loadAccounts = useCallback(async () => {
@@ -244,10 +259,15 @@ export function AnalysisTab() {
         </div>
         <Badge
           variant="outline"
-          className="md:ml-auto bg-green-600/10 text-green-700 dark:text-green-400 border-green-600/30 shrink-0 self-start md:self-center"
+          className={cn(
+            "shrink-0 self-start md:self-center",
+            tradingAccounts.length > 0
+              ? "bg-amber-600/10 text-amber-700 dark:text-amber-400 border-amber-600/30"
+              : "bg-green-600/10 text-green-700 dark:text-green-400 border-green-600/30"
+          )}
         >
           <ShieldCheck className="h-3 w-3 mr-1" />
-          {tr("analysisReadonlyBadge")}
+          {tradingAccounts.length > 0 ? tr("tradeBadgeActive") : tr("analysisReadonlyBadge")}
         </Badge>
       </div>
 
@@ -416,11 +436,15 @@ export function AnalysisTab() {
             </CardContent>
           </Card>
 
-          {/* Positions & Analyses */}
+          {/* Positions, Trading & Analyses */}
           <Tabs value={bottomTab} onValueChange={setBottomTab} className="space-y-3">
             <TabsList className="h-9">
               <TabsTrigger value="positions" className="text-xs px-3">
                 {tr("analysisPositions")}
+              </TabsTrigger>
+              <TabsTrigger value="trade" className="text-xs px-3">
+                <Zap className="h-3 w-3 mr-1" />
+                {tr("tradeTab")}
               </TabsTrigger>
               <TabsTrigger value="analyses" className="text-xs px-3">
                 {tr("analysisMyAnalyses")}
@@ -436,6 +460,21 @@ export function AnalysisTab() {
                 accounts={accounts}
                 tr={tr}
                 language={language}
+                refreshSignal={positionsRefresh}
+              />
+            </TabsContent>
+            <TabsContent value="trade" className="mt-0">
+              <TradingTicket
+                accounts={accounts}
+                symbol={canDeriv ? selected?.symbol ?? null : null}
+                displayName={canDeriv ? selected?.displayName ?? null : null}
+                quote={chartQuoteForSelected?.quote ?? null}
+                tr={tr}
+                language={language}
+                onExecuted={() => {
+                  setPositionsRefresh((k) => k + 1);
+                  setBottomTab("positions");
+                }}
               />
             </TabsContent>
             <TabsContent value="analyses" className="mt-0">

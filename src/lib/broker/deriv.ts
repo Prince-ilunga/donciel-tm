@@ -5,15 +5,23 @@ import type {
   BrokerInstrument,
   BrokerPosition,
   BrokerClosedTrade,
+  BrokerBalanceUpdate,
+  BalanceCallback,
+  BrokerTradeTicket,
+  BrokerProposal,
+  BrokerBuyResult,
+  BrokerSellResult,
   QuoteCallback,
 } from './types';
 import { displayNameFor, normalizePair, DERIV_MARKETS_SHOWN } from './symbols';
 
 // ═════════════════════════════════════════════════════════════
-// Client API WebSocket Deriv — LECTURE SEULE.
+// Client API WebSocket Deriv.
 // Ref: https://developers.deriv.com — wss://ws.derivws.com/websockets/v3
-// Aucune méthode d'ordre (buy/sell) n'est implémentée volontairement :
-// le token utilisé ne doit avoir que les scopes "read" + "trading_information".
+// - Lecture : quotes, candles, positions, profit_table, balance (temps réel).
+// - Trading DTrader (Phase 3) : propose/buy/sell — uniquement si le token
+//   possède le scope "trade" (Commerce). Jamais de MT5 via cette couche.
+//   Chaque route serveur vérifie les scopes AVANT tout ordre.
 // ═════════════════════════════════════════════════════════════
 
 const WS_URL =
@@ -51,6 +59,11 @@ export class DerivClient {
   private pingTimer: NodeJS.Timeout | null = null;
   private tickSubs = new Map<string, Set<QuoteCallback>>();
   private forgetTimer: NodeJS.Timeout | null = null;
+  private balanceSubs = new Set<BalanceCallback>();
+  // Scopes du token (remplis par authorize) : read, trading_information, trade…
+  private scopes: string[] = [];
+  private loginId: string | null = null;
+  private accountCurrency: string | null = null;
 
   constructor(token: string | null = null) {
     this.token = token;
@@ -133,6 +146,10 @@ export class DerivClient {
     }
     this.pending.clear();
     this.tickSubs.clear();
+    this.balanceSubs.clear();
+    this.scopes = [];
+    this.loginId = null;
+    this.accountCurrency = null;
   }
 
   private startPing(): void {
@@ -166,6 +183,21 @@ export class DerivClient {
         p.resolve(msg);
       }
       return;
+    }
+
+    // Flux temps réel : mise à jour de solde (abonnement balance)
+    if (msg.msg_type === 'balance' && msg.balance) {
+      const b = msg.balance as { balance?: number | string; currency?: string; loginid?: string };
+      if (b.balance !== undefined && b.balance !== null) {
+        const update: BrokerBalanceUpdate = {
+          balance: Number(b.balance),
+          currency: b.currency || this.accountCurrency || 'USD',
+          loginId: b.loginid || this.loginId || undefined,
+        };
+        for (const cb of this.balanceSubs) {
+          try { cb(update); } catch { /* callback d'un client déconnecté : ignoré */ }
+        }
+      }
     }
 
     // Flux temps réel : tick (pas de req_id)
@@ -221,10 +253,26 @@ export class DerivClient {
     const res = await this.request<Record<string, unknown>>('authorize', {
       authorize: this.token,
     });
-    if (!res.authorize) {
+    const auth = res.authorize as
+      | { loginid?: string; currency?: string; scopes?: string[]; balance?: number }
+      | undefined;
+    if (!auth) {
       throw new DerivError('AuthFailed', 'Autorisation Deriv échouée');
     }
+    this.loginId = auth.loginid || null;
+    this.accountCurrency = auth.currency || null;
+    this.scopes = Array.isArray(auth.scopes) ? auth.scopes : [];
     this.authorized = true;
+  }
+
+  /** Le token autorise-t-il le trading DTrader (scope "trade" ou "admin") ? */
+  hasTradingScope(): boolean {
+    return this.scopes.includes('trade') || this.scopes.includes('admin');
+  }
+
+  /** Scopes du token (après authorize). */
+  getScopes(): string[] {
+    return [...this.scopes];
   }
 
   // ─── API publique (lecture) ─────────────────────────────────
@@ -238,12 +286,14 @@ export class DerivClient {
         authorize: { loginid: string; currency: string; balance: number; is_virtual: number };
       }>('authorize', { authorize: this.token });
       const a = auth.authorize;
+      const scopes = Array.isArray(a?.scopes) ? (a.scopes as string[]) : [];
       return {
         ok: true,
         loginId: a?.loginid,
         currency: a?.currency,
         balance: typeof a?.balance === 'number' ? a.balance : undefined,
         isVirtual: a?.is_virtual === 1,
+        scopes,
       };
     } catch (e) {
       const msg =
@@ -403,6 +453,30 @@ export class DerivClient {
   }
 
   /**
+   * Solde EN DIRECT (abonnement balance, mises à jour à chaque transaction).
+   * Retourne une fonction de désabonnement (forget_all balance).
+   */
+  async subscribeBalance(cb: BalanceCallback): Promise<() => void> {
+    await this.ensureAuthorized();
+    this.balanceSubs.add(cb);
+    try {
+      await this.request('balance', { balance: 1, subscribe: 1 });
+    } catch (e) {
+      this.balanceSubs.delete(cb);
+      throw e;
+    }
+    let off = false;
+    return () => {
+      if (off) return;
+      off = true;
+      this.balanceSubs.delete(cb);
+      if (this.balanceSubs.size === 0) {
+        try { this.ws?.send(JSON.stringify({ forget_all: 'balance' })); } catch { /* ignore */ }
+      }
+    };
+  }
+
+  /**
    * Trades clôturés (profit_table), enrichis avec entry/exit réels via
    * proposal_open_contract — pour l'import auto dans le journal.
    */
@@ -455,6 +529,128 @@ export class DerivClient {
       sellTime: t.sell_time,
       longcode: t.longcode,
     }));
+  }
+
+  // ─── Trading DTrader (Phase 3 — requiert le scope "trade") ─────
+
+  /**
+   * Aperçu d'un contrat : demande de prix (proposal). Aucun ordre placé.
+   * - Multiplicateurs : MULTUP/MULTDOWN + multiplier, SL/TP optionnels.
+   * - Options : CALL/PUT + durée (ticks ou minutes).
+   */
+  async proposeContract(ticket: BrokerTradeTicket): Promise<BrokerProposal> {
+    await this.ensureAuthorized();
+    const payload = this.buildProposalPayload(ticket);
+    const res = await this.request<{
+      proposal?: {
+        id: string;
+        ask_price: number;
+        payout?: number;
+        spot?: number;
+        longcode?: string;
+        commission?: number;
+        currency?: string;
+      };
+    }>('proposal', payload);
+    const p = res.proposal;
+    if (!p?.id) throw new DerivError('NoProposal', 'Aucun prix disponible pour ce contrat');
+    return {
+      proposalId: p.id,
+      askPrice: Number(p.ask_price),
+      payout: Number(p.payout || 0),
+      spotPrice: Number(p.spot || 0),
+      currency: p.currency || ticket.currency,
+      longcode: p.longcode || '',
+      commission: p.commission !== undefined ? Number(p.commission) : undefined,
+    };
+  }
+
+  /**
+   * Exécution d'un ordre : propose (prix frais) puis buy immédiatement.
+   * Le scope "trade" est requis côté Deriv — une erreur claire est levée sinon.
+   */
+  async buyContract(ticket: BrokerTradeTicket): Promise<BrokerBuyResult> {
+    await this.ensureAuthorized();
+    if (!this.hasTradingScope()) {
+      throw new DerivError(
+        'PermissionDenied',
+        'Ce token n\'a pas la permission "Commerce" (trading). Crée un token API Deriv avec l\'autorisation "Commerce" activée.'
+      );
+    }
+    const proposal = await this.proposeContract(ticket);
+    const res = await this.request<{
+      buy?: {
+        contract_id: number;
+        transaction_id?: number;
+        buy_price: number;
+        payout?: number;
+        purchase_time?: number;
+        longcode?: string;
+        balance_after?: number;
+        start_time?: number;
+      };
+    }>('buy', { buy: proposal.proposalId, price: proposal.askPrice });
+    const b = res.buy;
+    if (!b?.contract_id) throw new DerivError('BuyFailed', 'L\'exécution de l\'ordre a échoué');
+    return {
+      contractId: String(b.contract_id),
+      transactionId: b.transaction_id ? String(b.transaction_id) : undefined,
+      buyPrice: Number(b.buy_price),
+      payout: Number(b.payout || proposal.payout || 0),
+      purchaseTime: b.purchase_time,
+      longcode: b.longcode || proposal.longcode,
+      balanceAfter: b.balance_after !== undefined ? Number(b.balance_after) : undefined,
+      startTime: b.start_time,
+      symbol: ticket.symbol,
+      contractType: ticket.contractType,
+    };
+  }
+
+  /** Clôture anticipée d'un contrat ouvert (sell at market, price = 0). */
+  async sellContract(contractId: string): Promise<BrokerSellResult> {
+    await this.ensureAuthorized();
+    if (!this.hasTradingScope()) {
+      throw new DerivError(
+        'PermissionDenied',
+        'Ce token n\'a pas la permission "Commerce" (trading). Crée un token API Deriv avec l\'autorisation "Commerce" activée.'
+      );
+    }
+    const res = await this.request<{
+      sell?: { sold_for: number; contract_id?: number; balance_after?: number };
+    }>('sell', { sell: Number(contractId), price: 0 });
+    const s = res.sell;
+    if (!s) throw new DerivError('SellFailed', 'La clôture du contrat a échoué');
+    return {
+      contractId,
+      sellPrice: Number(s.sold_for || 0),
+      balanceAfter: s.balance_after !== undefined ? Number(s.balance_after) : undefined,
+    };
+  }
+
+  /** Construit le payload proposal selon le type de contrat. */
+  private buildProposalPayload(ticket: BrokerTradeTicket): Record<string, unknown> {
+    const payload: Record<string, unknown> = {
+      proposal: 1,
+      amount: ticket.stake,
+      basis: 'stake',
+      contract_type: ticket.contractType,
+      currency: ticket.currency,
+      symbol: ticket.symbol,
+    };
+    if (ticket.contractType === 'MULTUP' || ticket.contractType === 'MULTDOWN') {
+      payload.multiplier = ticket.multiplier;
+      if (ticket.dealCancellation) payload.deal_cancellation = 1;
+      if (ticket.stopLoss !== undefined && ticket.takeProfit !== undefined) {
+        payload.limit_order = {
+          stop_loss: ticket.stopLoss,
+          take_profit: ticket.takeProfit,
+        };
+      }
+    } else {
+      payload.duration = ticket.duration;
+      payload.duration_unit = ticket.durationUnit || 't';
+    }
+    return payload;
   }
 
   close(): void {

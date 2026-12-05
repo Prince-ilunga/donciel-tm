@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { getAuthUser } from '@/lib/auth';
 import { decryptSecret } from '@/lib/broker/crypto';
 import { createAccountClient } from '@/lib/broker/deriv';
+import { isDerivTokenError, errorMessageFor } from '@/lib/broker/account-status';
 
 // ─── GET : positions ouvertes Deriv (LECTURE SEULE) ───
 // Portfolio + enrichment proposal_open_contract. Aucune clôture possible
@@ -50,12 +51,15 @@ export async function GET(
 
       return NextResponse.json({ positions, balance, currency: account.currency });
     } catch (e) {
-      // Token expiré / révoqué : marquer le compte en erreur.
-      const message = e instanceof Error ? e.message : 'Erreur Deriv';
-      await db.brokerAccount.update({
-        where: { id: account.id },
-        data: { status: 'error', lastError: message.slice(0, 500) },
-      });
+      // Token révoqué/expiré → compte en erreur. Coupure réseau transitoire
+      // (ex : 520 Cloudflare) → le statut du compte est préservé.
+      const message = errorMessageFor(e);
+      if (isDerivTokenError(e)) {
+        await db.brokerAccount.update({
+          where: { id: account.id },
+          data: { status: 'error', lastError: message.slice(0, 500) },
+        });
+      }
       return NextResponse.json({ error: message }, { status: 502 });
     } finally {
       client.close();
