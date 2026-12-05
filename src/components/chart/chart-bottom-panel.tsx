@@ -48,13 +48,17 @@ const ALERT_TYPE_LABELS: Record<string, { fr: string; en: string }> = {
   macd_cross_down: { fr: 'Croisement MACD baissier', en: 'Bearish MACD cross' },
 };
 
+const EMPTY_DRAWINGS: Drawing[] = [];
+
 export function ChartBottomPanel({ alerts, onCreateAlert, onToggleAlert, onDeleteAlert, onOpenLab }: BottomPanelProps) {
   const language = useAppStore((s) => s.language);
   const lang = language === 'en' ? 'en' : 'fr';
   const tab = useChartStore((s) => s.bottomPanel);
   const setTab = useChartStore((s) => s.setBottomPanel);
   const symbol = useChartStore((s) => s.symbol);
-  const drawings = useChartStore((s) => s.drawings[symbol] ?? []);
+  // Sélecteur stable : jamais de nouveau tableau par render (useSyncExternalStore).
+  const drawingsMap = useChartStore((s) => s.drawings);
+  const drawings = drawingsMap[symbol] ?? EMPTY_DRAWINGS;
   const indicators = useChartStore((s) => s.indicators);
   const customIndicators = useChartStore((s) => s.customIndicators);
   const updateIndicator = useChartStore((s) => s.updateIndicator);

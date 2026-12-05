@@ -347,14 +347,18 @@ export class DerivClient {
         granularity,
       }
     );
-    return (res.candles || []).map((c) => ({
-      time: c.epoch,
-      open: parseFloat(c.open),
-      high: parseFloat(c.high),
-      low: parseFloat(c.low),
-      close: parseFloat(c.close),
-      volume: c.volume !== undefined ? parseFloat(c.volume) : undefined,
-    }));
+    return (res.candles || [])
+      .map((c) => ({
+        time: c.epoch,
+        open: parseFloat(c.open),
+        high: parseFloat(c.high),
+        low: parseFloat(c.low),
+        close: parseFloat(c.close),
+        volume: c.volume !== undefined ? parseFloat(c.volume) : undefined,
+      }))
+      // Tri défensif : ordre chronologique strict quel que soit le fournisseur.
+      .filter((c) => Number.isFinite(c.time) && Number.isFinite(c.open) && Number.isFinite(c.close))
+      .sort((a, b) => a.time - b.time);
   }
 
   /**

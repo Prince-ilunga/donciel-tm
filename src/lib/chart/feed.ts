@@ -33,6 +33,8 @@ export class DataFeed {
   private liveCandle: ChartCandle | null = null;
   private inflight = 0;
   private closed = false;
+  /** true quand le début de l'historique a été atteint (plus rien à paginer). */
+  private exhausted = false;
 
   constructor(symbol: string, tfSeconds: number, events: FeedEvents = {}) {
     this.symbol = symbol;
@@ -47,6 +49,11 @@ export class DataFeed {
   /** Bougies actuellement connues (cache global). */
   get candles(): ChartCandle[] {
     return CACHE.get(this.key()) ?? [];
+  }
+
+  /** Début de l'historique atteint ? (plus aucune page antérieure à charger) */
+  isExhausted(): boolean {
+    return this.exhausted;
   }
 
   private setStatus(s: FeedStatus, error?: string) {
@@ -131,10 +138,14 @@ export class DataFeed {
       const page = await this.fetchPage(end, PAGE);
       const all = this.store(page.candles);
       const grew = all.length > existing.length;
-      if (!grew || page.exhausted) {
-        this.events.onHistory?.(all, 'older'); // exhaust → notifie quand même
+      if (!grew) {
+        // Rien de nouveau (début de données atteint) : on marque exhaust
+        // et on ne re-notifie pas → évite toute boucle de pagination.
+        this.exhausted = true;
+        this.setStatus('ready');
         return all;
       }
+      if (page.exhausted) this.exhausted = true;
       this.setStatus('ready');
       this.events.onHistory?.(all, 'older');
       return all;

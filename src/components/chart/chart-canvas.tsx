@@ -258,8 +258,9 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
       const atLive = range.to >= total - 3;
       atLiveRef.current = atLive;
       setShowGoLive(!atLive);
-      if (range.from < 40 && !atLive && feedRef.current) {
-        void feedRef.current.loadOlder();
+      const feed = feedRef.current;
+      if (range.from < 40 && !atLive && feed && !feed.isExhausted()) {
+        void feed.loadOlder();
       }
     });
 
