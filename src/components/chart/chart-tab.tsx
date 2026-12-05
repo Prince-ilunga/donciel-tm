@@ -101,6 +101,21 @@ export function ChartTab() {
     loadAlerts();
   }, [loadAlerts]);
 
+  // Charge les codes des indicateurs personnalisés au montage — nécessaire
+  // pour rendre les instances restaurées depuis un workspace sans ouvrir le LAB.
+  useEffect(() => {
+    fetch('/api/chart/indicators')
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP'))))
+      .then((data) => {
+        useChartStore.getState().setCustomIndicators(
+          (data.indicators ?? []).map((i: { id: string; name: string; code: string; version: number; updatedAt: string }) => ({
+            id: i.id, name: i.name, code: i.code, version: i.version, updatedAt: i.updatedAt,
+          }))
+        );
+      })
+      .catch(() => { /* hors ligne : les customs ne se rendent pas cette session */ });
+  }, []);
+
   const toggleFullscreen = () => setFullscreen(!fullscreen);
 
   return (
