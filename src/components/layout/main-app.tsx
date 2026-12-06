@@ -61,7 +61,7 @@ import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { DisciplineTab } from "@/components/discipline/discipline-tab";
 import { LeaderboardTab } from "@/components/discipline/leaderboard-tab";
 import { CoachTab } from "@/components/coach/coach-tab";
-import { ChartTab } from "@/components/chart/chart-tab";
+import { TradingViewChart } from "@/components/chart/tradingview-chart";
 import { DerivOfficialChart } from "@/components/chart/deriv-official-chart";
 import { WeltradeOfficialChart } from "@/components/chart/weltrade-official-chart";
 import { AccountPanel } from "@/components/broker/account-panel";
@@ -252,7 +252,7 @@ export function MainApp() {
       case "timing": return <TimingTab />;
       case "notes": return <NotesTab />;
       case "news": return <NewsTab />;
-      case "chart": return <ChartTab />;
+      case "chart": return <TradingViewChart />;
       case "derivchart": return <DerivOfficialChart />;
       case "weltradechart": return <WeltradeOfficialChart />;
       case "broker": return <AccountPanel />;

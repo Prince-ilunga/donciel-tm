@@ -13,8 +13,8 @@ import {
   parseTwelveSeries,
   parseYahooChart,
 } from '../../src/lib/market/publicData';
+import type { ChartCandle } from '../../src/lib/market/publicData';
 import { DERIV_GRANULARITIES } from '../../src/lib/broker/symbols';
-import type { ChartCandle } from '../../src/lib/chart/types';
 
 let pass = 0;
 let fail = 0;

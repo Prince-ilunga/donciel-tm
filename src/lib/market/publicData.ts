@@ -1,5 +1,5 @@
 // ═════════════════════════════════════════════════════════════
-// DONCIEL CHART PRO — source « Marchés publics » (multi-fournisseurs).
+// DONCIEL — source « Marchés publics » (multi-fournisseurs).
 // Cours réels, sans compte :
 // - Binance (miroir public data-api.binance.vision, non géo-bloqué)
 //   → crypto + or (PAXG, token adossé à 1 oz d'or) + EURUSD/GBPUSD/
@@ -10,11 +10,19 @@
 //   or/argent, à toutes les unités de temps natives.
 // - Yahoo Finance (dernier recours, session durcie A3) pour les
 //   actifs non couverts par les deux précédents (indices, argent…).
-// Ordre par actif : Binance → Twelve Data → Yahoo. Utilisée par la
-// route /api/market/candles (côté serveur uniquement).
+// Ordre par actif : Binance → Twelve Data → Yahoo. Servie par la
+// route /api/market/candles ; base prête pour un futur chart intégré.
 // ═════════════════════════════════════════════════════════════
 
-import type { ChartCandle } from '@/lib/chart/types';
+/** Bougie OHLC (epoch secondes UTC) — type partagé des sources de marché. */
+export interface ChartCandle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume?: number;
+}
 
 // ─── Table des actifs applicatifs → fournisseurs ─────────────
 
