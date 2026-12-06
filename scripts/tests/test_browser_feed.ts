@@ -222,39 +222,28 @@ async function testBrowserFeed() {
 
 // ─── C. Fabrique createFeed ──────────────────────────────────
 async function testFactory() {
-  console.log('\n── C. createFeed (modes + repli auto) ──');
+  console.log('\n── C. createFeed (modes) ──');
   resetDerivWsForTests();
 
+  // La charte utilise désormais la source « Marchés publics » dans
+  // TOUS les modes : le flux Deriv n'en fait plus partie (520 Cloudflare
+  // sur l'egress datacenter, WS navigateur non fiable sur certains
+  // réseaux mobiles). L'univers Deriv reste couvert par l'onglet
+  // « Deriv Officiel » et la connexion de compte (hors charte).
   process.env.NEXT_PUBLIC_DERIV_FEED = 'browser';
   let f = await createFeed('frxF1', 3600, {});
-  check('C1 mode browser → source navigateur', f.activeSourceId === 'deriv-browser');
+  check('C1 mode browser → Marchés publics', f.activeSourceId === 'yahoo-server');
   f.close();
 
   process.env.NEXT_PUBLIC_DERIV_FEED = 'server';
   f = await createFeed('frxF2', 3600, {});
-  check('C2 mode server → source serveur', f.activeSourceId === 'deriv-server');
+  check('C2 mode server → Marchés publics', f.activeSourceId === 'yahoo-server');
   f.close();
 
-  // auto : WS mock opérationnel → navigateur
-  const sock = new FakeWebSocket();
-  const ws = getDerivWs({ throttleMs: 0, backoffMs: 20, url: 'ws://mock' });
-  ws.setSocketFactory(() => sock);
   process.env.NEXT_PUBLIC_DERIV_FEED = 'auto';
-  const pa = createFeed('frxF3', 3600, {});
-  sock.open();
-  f = await pa;
-  check('C3 auto + WS OK → source navigateur', f.activeSourceId === 'deriv-browser');
+  f = await createFeed('frxF3', 3600, {});
+  check('C3 mode auto → Marchés publics', f.activeSourceId === 'yahoo-server');
   f.close();
-
-  // auto : WS qui échoue immédiatement → repli serveur
-  resetDerivWsForTests();
-  const ws2 = getDerivWs({ throttleMs: 0, backoffMs: 20, url: 'ws://mock' });
-  ws2.setSocketFactory(() => { const s = new FakeWebSocket(); queueMicrotask(() => s.close()); return s; });
-  const pf = createFeed('frxF4', 3600, {});
-  f = await Promise.race([pf, tick(3000).then(() => null)]);
-  check('C4 auto + WS KO → repli serveur', f !== null && f.activeSourceId === 'deriv-server');
-  f?.close();
-  ws2.dispose();
 
   delete process.env.NEXT_PUBLIC_DERIV_FEED;
 }

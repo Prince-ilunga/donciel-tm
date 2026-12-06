@@ -5,14 +5,17 @@
 //   d'échec réel (chargement impossible) — « multi-brokers ».
 // - Ajouter un broker = 1 adaptateur MarketSource + 1 entrée
 //   dans buildSourceChain() ci-dessous. Aucune autre retouche.
-// - NEXT_PUBLIC_DERIV_FEED (compat) :
-//     · browser → sources navigateur uniquement
-//     · server  → relais serveur uniquement (harnais de tests)
-//     · auto    → défaut : toutes les sources, sonde puis repli
+// - Source active : « Marchés publics » (Yahoo Finance, cours
+//   réels sans clé) — le flux Deriv n'est plus utilisé par la
+//   charte : Cloudflare bloque l'egress datacenter (520) et le
+//   WS navigateur n'est pas fiable sur tous les réseaux mobiles.
+//   L'univers Deriv reste couvert par l'onglet « Deriv Officiel »
+//   et la connexion de compte (exécution, hors charte).
+// - NEXT_PUBLIC_DERIV_FEED (compat) : conservé mais sans effet —
+//   toutes les compositions aboutissent à la même chaîne.
 // ═════════════════════════════════════════════════════════════
 
-import { DerivBrowserSource } from './derivBrowser';
-import { DerivServerSource } from './derivServer';
+import { YahooServerSource } from './yahooServer';
 import type { MarketSource } from './types';
 
 export type SourceMode = 'browser' | 'server' | 'auto';
@@ -81,18 +84,11 @@ export function sourceModeFromEnv(): SourceMode {
  * adaptateur MarketSource puis l'insérer dans les listes ci-dessous.
  */
 export function buildSourceChain(mode?: SourceMode): SourceChain {
-  const m = mode ?? sourceModeFromEnv();
+  void mode; // compat : les modes ne différencient plus la chaîne
 
   // ── Adaptateurs enregistrés ─────────────────────────────────
-  const browserSources: MarketSource[] = [new DerivBrowserSource()];
-  const serverSources: MarketSource[] = [new DerivServerSource()];
-  // Nouveau broker navigateur : [...browserSources, new MonBrokerSource()]
-  // Nouveau broker serveur  : [...serverSources,  new MonBrokerSource()]
+  const publicSources: MarketSource[] = [new YahooServerSource()];
+  // Nouveau broker : [...publicSources, new MonBrokerSource()]
 
-  if (m === 'browser') return new SourceChain(browserSources);
-  // Mode forcé serveur : le flux navigateur reste en bout de chaîne —
-  // si l'egress du serveur ne peut pas joindre Deriv (520 Cloudflare),
-  // la charte bascule quand même sur le WS direct de l'utilisateur.
-  if (m === 'server') return new SourceChain([...serverSources, ...browserSources]);
-  return new SourceChain([...browserSources, ...serverSources]);
+  return new SourceChain(publicSources);
 }

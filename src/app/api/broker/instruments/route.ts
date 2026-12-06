@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/auth';
 import { DerivClient } from '@/lib/broker/deriv';
 import { TRADINGVIEW_INSTRUMENTS } from '@/lib/broker/symbols';
+import { PUBLIC_INSTRUMENTS } from '@/lib/market/yahoo';
 import type { BrokerInstrument } from '@/lib/broker/types';
 
 // ─── GET : liste des actifs (public Deriv + fallbacks TradingView) ───
@@ -61,6 +62,22 @@ export async function GET() {
     }));
 
     const instruments = [...derivInstruments, ...tvInstruments];
+    // Dégradé (Deriv injoignable) : les actifs publics de la charte
+    // (forex, or/argent, crypto — codes Deriv) restent sélectionnables,
+    // la source « Marchés publics » les sert sans Deriv.
+    if (degraded) {
+      const publicInstruments: BrokerInstrument[] = PUBLIC_INSTRUMENTS.filter(
+        (p) => !instruments.some((i) => i.symbol === p.symbol)
+      ).map((p) => ({
+        symbol: p.symbol,
+        displayName: p.displayName,
+        market: 'tradingview',
+        marketName: 'Marchés publics',
+        isOpen: true,
+        source: 'TRADINGVIEW' as const,
+      }));
+      instruments.push(...publicInstruments);
+    }
     if (!degraded) {
       g.__brokerInstrumentsCache = { data: instruments, fetchedAt: Date.now() };
     }

@@ -3,8 +3,8 @@
 import { DataFeed } from '../../src/lib/chart/feed';
 import type { FeedEvents } from '../../src/lib/chart/feed';
 import { SourceChain, buildSourceChain, sourceModeFromEnv } from '../../src/lib/chart/sources/registry';
-import { DerivServerSource, clampDerivGranularity } from '../../src/lib/chart/sources/derivServer';
-import { DerivBrowserSource } from '../../src/lib/chart/sources/derivBrowser';
+import { YahooServerSource } from '../../src/lib/chart/sources/yahooServer';
+import { clampDerivGranularity } from '../../src/lib/chart/sources/derivServer';
 import type { MarketSource, SourceTick, TickStreamState, TickUnsubscriber } from '../../src/lib/chart/sources/types';
 import type { ChartCandle } from '../../src/lib/chart/types';
 
@@ -174,26 +174,21 @@ async function testRegistry() {
   delete process.env.NEXT_PUBLIC_DERIV_FEED;
   check('F1 mode par défaut = auto', sourceModeFromEnv() === 'auto');
   const auto = buildSourceChain('auto');
-  check('F2 auto → [navigateur, serveur]', auto.active.id === 'deriv-browser' && auto.failover() && auto.active.id === 'deriv-server');
+  check('F2 auto → Marchés publics (Yahoo) seul', auto.active.id === 'yahoo-server' && !auto.failover());
   auto.active.close();
 
   const server = buildSourceChain('server');
-  // Mode forcé serveur : le flux navigateur est conservé en repli —
-  // si Vercel est bloqué par Deriv (520), la charte bascule sur le
-  // WS direct de l'utilisateur au lieu d'afficher une charte morte.
-  check(
-    'F3 server → relais serveur puis repli navigateur',
-    server.active.id === 'deriv-server' && server.failover() && server.active.id === 'deriv-browser'
-  );
+  // Les modes ne différencient plus la chaîne : le flux Deriv n'est
+  // plus utilisé par la charte (520 Cloudflare sur l'egress datacenter).
+  check('F3 server → Marchés publics (Yahoo) seul', server.active.id === 'yahoo-server' && !server.failover());
   server.active.close();
 
   const browser = buildSourceChain('browser');
-  check('F4 browser → direct navigateur seul', browser.active.id === 'deriv-browser' && !browser.failover());
+  check('F4 browser → Marchés publics (Yahoo) seul', browser.active.id === 'yahoo-server' && !browser.failover());
 
   // Adaptateurs réels : identifiants et libellés stables
-  const ds = new DerivServerSource();
-  const db = new DerivBrowserSource();
-  check('F5 libellés non vides', ds.label.length > 0 && db.label.length > 0);
+  const ys = new YahooServerSource();
+  check('F5 libellé non vide', ys.label.length > 0);
 
   // clamp des granularités Deriv (180 valide, 604800 → 3600)
   check('F6 clamp granularité Deriv', clampDerivGranularity(180) === 180 && clampDerivGranularity(604800) === 3600);

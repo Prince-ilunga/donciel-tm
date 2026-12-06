@@ -122,11 +122,38 @@ export function WatchlistPanel({ onClose }: { onClose?: () => void }) {
     };
     // Flux navigateur direct (WS public Deriv, connexion partagée avec la
     // charte) ; repli sur le SSE serveur historique si le WS est indisponible.
+    // Tant que ni l'un ni l'autre n'ont fourni de cotation (réseau filtrant,
+    // relais serveur 520…), polling léger de prix réels « Marchés publics ».
+    let external = false;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    const stopPoll = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+    const pollQuotes = async () => {
+      if (cancelled || external) return;
+      for (const sym of visibleSymbols.slice(0, 6)) {
+        if (cancelled || external) return;
+        try {
+          const res = await fetch(`/api/market/candles?symbol=${encodeURIComponent(sym)}&granularity=60&count=2`);
+          if (!res.ok) continue;
+          const data = (await res.json()) as { candles?: Array<{ close: number }> };
+          const last = data.candles?.[data.candles.length - 1];
+          if (Number.isFinite(last?.close)) applyQuote(sym, last.close as number);
+        } catch { /* ignoré : cycle suivant */ }
+      }
+    };
+    void pollQuotes();
+    pollTimer = setInterval(() => void pollQuotes(), 15000);
     void (async () => {
       try {
         const ws = getDerivWs();
         await ws.connect(5000);
         if (cancelled) return;
+        external = true;
+        stopPoll();
         const disposers = await Promise.all(
           visibleSymbols.map((sym) => ws.subscribeTicks(sym, (t) => applyQuote(t.symbol, t.quote)))
         );
@@ -140,6 +167,8 @@ export function WatchlistPanel({ onClose }: { onClose?: () => void }) {
           try {
             const q = JSON.parse((ev as MessageEvent).data) as QuoteEvent;
             if (!q?.symbol || !Number.isFinite(q.quote)) return;
+            external = true;
+            stopPoll();
             applyQuote(q.symbol, q.quote);
           } catch { /* ignore */ }
         });
@@ -147,6 +176,7 @@ export function WatchlistPanel({ onClose }: { onClose?: () => void }) {
     })();
     return () => {
       cancelled = true;
+      stopPoll();
       disposersRef.current.forEach((d) => d());
       disposersRef.current = [];
       esRef.current?.close();

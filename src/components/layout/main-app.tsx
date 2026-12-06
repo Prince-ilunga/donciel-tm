@@ -63,6 +63,7 @@ import { LeaderboardTab } from "@/components/discipline/leaderboard-tab";
 import { CoachTab } from "@/components/coach/coach-tab";
 import { ChartTab } from "@/components/chart/chart-tab";
 import { DerivOfficialChart } from "@/components/chart/deriv-official-chart";
+import { WeltradeOfficialChart } from "@/components/chart/weltrade-official-chart";
 import { AccountPanel } from "@/components/broker/account-panel";
 import { DoncielLogo } from "@/components/shared/donciel-logo";
 
@@ -89,6 +90,7 @@ const navGroups: NavGroup[] = [
     id: "market", icon: CandlestickChart, key: "groupMarket", tabs: [
       { id: "chart", icon: CandlestickChart, key: "chartTab" },
       { id: "derivchart", icon: LineChart, key: "derivOfficial" },
+      { id: "weltradechart", icon: Globe, key: "weltradeOfficial" },
       { id: "news", icon: Activity, key: "newsFundamental" },
       { id: "broker", icon: Landmark, key: "brokerAccount" },
     ],
@@ -252,6 +254,7 @@ export function MainApp() {
       case "news": return <NewsTab />;
       case "chart": return <ChartTab />;
       case "derivchart": return <DerivOfficialChart />;
+      case "weltradechart": return <WeltradeOfficialChart />;
       case "broker": return <AccountPanel />;
       case "playbook": return <PlaybookTab />;
       case "money": return <MoneyManagementTab />;
