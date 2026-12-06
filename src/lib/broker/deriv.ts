@@ -64,6 +64,9 @@ export class DerivClient {
   private scopes: string[] = [];
   private loginId: string | null = null;
   private accountCurrency: string | null = null;
+  // Dernier code d'erreur renvoyé par l'API Deriv (ex: InvalidToken) —
+  // réutilisé si la socket ferme avant que la promesse en attente ait reçu sa réponse.
+  private lastDerivError: { code: string; message: string } | null = null;
 
   constructor(token: string | null = null) {
     this.token = token;
@@ -120,7 +123,15 @@ export class DerivClient {
         if (!settled) {
           settled = true;
           clearTimeout(timeout);
-          reject(err instanceof Error ? err : new Error(String(err)));
+          // Certaines implémentations émettent un ErrorEvent (pas une Error) :
+          // on en tire toujours un Error lisible, jamais "[object ErrorEvent]".
+          const msg =
+            err instanceof Error
+              ? err.message
+              : err && typeof err === 'object' && 'message' in err
+                ? String((err as { message?: unknown }).message)
+                : 'Erreur WebSocket Deriv';
+          reject(new Error(msg || 'Erreur WebSocket Deriv'));
         }
         this.teardown();
       });
@@ -142,9 +153,16 @@ export class DerivClient {
     this.stopPing();
     for (const [, p] of this.pending) {
       clearTimeout(p.timer);
-      p.reject(new Error('Connexion Deriv interrompue'));
+      // Si Deriv a renvoyé une erreur typée avant la fermeture (ex: InvalidToken),
+      // on la transmet — mieux qu'un "connexion interrompue" générique.
+      if (this.lastDerivError) {
+        p.reject(new DerivError(this.lastDerivError.code, this.lastDerivError.message));
+      } else {
+        p.reject(new Error('Connexion Deriv interrompue'));
+      }
     }
     this.pending.clear();
+    this.lastDerivError = null;
     this.tickSubs.clear();
     this.balanceSubs.clear();
     this.scopes = [];
@@ -170,13 +188,14 @@ export class DerivClient {
 
   private handleMessage(msg: Record<string, unknown>): void {
     const reqId = msg.req_id as number | undefined;
+    const err = msg.error as { code: string; message: string } | undefined;
+    if (err?.code) this.lastDerivError = { code: err.code, message: err.message || 'Erreur Deriv' };
 
     // Réponse corrélée à une requête pending
     if (reqId !== undefined && this.pending.has(reqId)) {
       const p = this.pending.get(reqId) as PendingRequest;
       this.pending.delete(reqId);
       clearTimeout(p.timer);
-      const err = msg.error as { code: string; message: string } | undefined;
       if (err) {
         p.reject(new DerivError(err.code, err.message));
       } else {

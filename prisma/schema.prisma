@@ -361,6 +361,7 @@ model BrokerAccount {
   platform             String    @default("DERIV") // DERIV (DERIV_MT5, WELTRADE_MT5 : futur)
   label                String    @default("Deriv")
   credentialsEncrypted String    // token chiffré
+  loginId              String?   // login Deriv (ex: CR12345 — jamais secret, affiché à l'utilisateur)
   status               String    @default("active") // active, error, disabled
   lastError            String?
   currency             String?

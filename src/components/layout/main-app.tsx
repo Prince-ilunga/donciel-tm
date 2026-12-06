@@ -61,26 +61,70 @@ import { DisciplineTab } from "@/components/discipline/discipline-tab";
 import { LeaderboardTab } from "@/components/discipline/leaderboard-tab";
 import { CoachTab } from "@/components/coach/coach-tab";
 import { ChartTab } from "@/components/chart/chart-tab";
+import { AccountPanel } from "@/components/broker/account-panel";
 import { DoncielLogo } from "@/components/shared/donciel-logo";
 
-const navItems: { id: TabId; icon: typeof LayoutDashboard; key: string; adminOnly?: boolean }[] = [
-  { id: "execution", icon: Target, key: "executionDonciel" },
-  { id: "setup", icon: FolderOpen, key: "setupTab" },
-  { id: "coach", icon: Brain, key: "coachIA" },
-  { id: "journal", icon: Calendar, key: "journal" },
-  { id: "calendar", icon: CalendarDays, key: "calendarPnl" },
-  { id: "analytics", icon: Radar, key: "analytics360" },
-  { id: "distribution", icon: BarChart3, key: "distributionRR" },
-  { id: "timing", icon: Clock, key: "timingAnalysis" },
-  { id: "discipline", icon: ShieldAlert, key: "disciplineTab" },
-  { id: "notes", icon: StickyNote, key: "prepNotes" },
-  { id: "news", icon: Activity, key: "newsFundamental" },
-  { id: "chart", icon: CandlestickChart, key: "chartTab" },
-  { id: "playbook", icon: BookOpen, key: "playbook" },
-  { id: "money", icon: Wallet, key: "moneyManagement" },
-  { id: "leaderboard", icon: Trophy, key: "leaderboardTab" },
-  { id: "admin", icon: ShieldCheck, key: "adminVerification", adminOnly: true },
-  { id: "roles", icon: Crown, key: "roleManagement" },
+// ─── Navigation condensée : 6 groupes à sous-onglets ───
+// Les onglets de même catégorie sont regroupés : le menu latéral reste lisible
+// et chaque groupe ouvre sur un bandeau de sous-onglets en haut du contenu.
+// Les droits d'accès sont inchangés (adminOnly par sous-onglet).
+interface NavSubTab {
+  id: TabId;
+  icon: typeof LayoutDashboard;
+  key: string;
+  adminOnly?: boolean;
+}
+
+interface NavGroup {
+  id: string;
+  icon: typeof LayoutDashboard;
+  key: string;
+  tabs: NavSubTab[];
+}
+
+const navGroups: NavGroup[] = [
+  {
+    id: "market", icon: CandlestickChart, key: "groupMarket", tabs: [
+      { id: "chart", icon: CandlestickChart, key: "chartTab" },
+      { id: "news", icon: Activity, key: "newsFundamental" },
+      { id: "broker", icon: Landmark, key: "brokerAccount" },
+    ],
+  },
+  {
+    id: "prep", icon: FolderOpen, key: "groupPrep", tabs: [
+      { id: "setup", icon: FolderOpen, key: "setupTab" },
+      { id: "notes", icon: StickyNote, key: "prepNotes" },
+      { id: "playbook", icon: BookOpen, key: "playbook" },
+      { id: "money", icon: Wallet, key: "moneyManagement" },
+    ],
+  },
+  {
+    id: "trading", icon: Target, key: "groupTrading", tabs: [
+      { id: "execution", icon: Target, key: "executionDonciel" },
+    ],
+  },
+  {
+    id: "review", icon: Calendar, key: "groupReview", tabs: [
+      { id: "journal", icon: Calendar, key: "journal" },
+      { id: "calendar", icon: CalendarDays, key: "calendarPnl" },
+      { id: "analytics", icon: Radar, key: "analytics360" },
+      { id: "distribution", icon: BarChart3, key: "distributionRR" },
+      { id: "timing", icon: Clock, key: "timingAnalysis" },
+    ],
+  },
+  {
+    id: "mind", icon: Brain, key: "groupDiscipline", tabs: [
+      { id: "discipline", icon: ShieldAlert, key: "disciplineTab" },
+      { id: "coach", icon: Brain, key: "coachIA" },
+      { id: "leaderboard", icon: Trophy, key: "leaderboardTab" },
+    ],
+  },
+  {
+    id: "admin", icon: ShieldCheck, key: "groupAdmin", tabs: [
+      { id: "admin", icon: ShieldCheck, key: "adminVerification", adminOnly: true },
+      { id: "roles", icon: Crown, key: "roleManagement" },
+    ],
+  },
 ];
 
 export function MainApp() {
@@ -103,6 +147,35 @@ export function MainApp() {
     }
   }, []);
   const isAdmin = user?.role === "admin";
+
+  // ─── Groupes visibles selon le rôle (droits d'accès inchangés) ───
+  const visibleGroups = React.useMemo(
+    () =>
+      navGroups
+        .map((g) => ({ ...g, tabs: g.tabs.filter((tb) => !tb.adminOnly || isAdmin) }))
+        .filter((g) => g.tabs.length > 0),
+    [isAdmin]
+  );
+  const activeGroup = visibleGroups.find((g) => g.tabs.some((tb) => tb.id === activeTab));
+  const allSubTabs = React.useMemo(() => navGroups.flatMap((g) => g.tabs), []);
+
+  // Mémorise le dernier sous-onglet ouvert par groupe (retour au contexte).
+  const lastTabByGroup = React.useRef<Record<string, TabId>>({});
+  React.useEffect(() => {
+    const g = navGroups.find((gr) => gr.tabs.some((tb) => tb.id === activeTab));
+    if (g) lastTabByGroup.current[g.id] = activeTab;
+  }, [activeTab]);
+
+  const openGroup = React.useCallback(
+    (group: NavGroup) => {
+      const remembered = lastTabByGroup.current[group.id];
+      const target =
+        remembered && group.tabs.some((tb) => tb.id === remembered) ? remembered : group.tabs[0].id;
+      setActiveTab(target);
+      setSidebarOpen(false);
+    },
+    [setActiveTab]
+  );
 
   // Fetch current plan for the header badge
   useEffect(() => {
@@ -163,8 +236,6 @@ export function MainApp() {
     }
   };
 
-  const filteredNavItems = navItems.filter((item) => !item.adminOnly || isAdmin);
-
   const renderTab = () => {
     switch (activeTab) {
       case "execution": return <ExecutionTab />;
@@ -177,6 +248,7 @@ export function MainApp() {
       case "notes": return <NotesTab />;
       case "news": return <NewsTab />;
       case "chart": return <ChartTab />;
+      case "broker": return <AccountPanel />;
       case "playbook": return <PlaybookTab />;
       case "money": return <MoneyManagementTab />;
       case "calendar": return <PnlCalendarTab />;
@@ -249,19 +321,17 @@ export function MainApp() {
 
         <Separator className="bg-sidebar-border" />
 
-        {/* Navigation */}
-        <ScrollArea className="flex-1 py-4">
+        {/* Navigation — min-h-0 indispensable : sans lui, le contenu pousse
+            la barre d'actions hors écran au lieu de défiler. */}
+        <ScrollArea className="flex-1 min-h-0 py-4">
           <nav className={cn("space-y-1", sidebarCollapsed ? "px-1.5" : "px-3")}>
-            {filteredNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
+            {visibleGroups.map((group) => {
+              const Icon = group.icon;
+              const isActive = group.tabs.some((tb) => tb.id === activeTab);
               return (
                 <button
-                  key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setSidebarOpen(false);
-                  }}
+                  key={group.id}
+                  onClick={() => openGroup(group)}
                   className={cn(
                     "w-full flex items-center rounded-lg text-sm font-medium transition-all duration-200",
                     sidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2.5",
@@ -269,15 +339,15 @@ export function MainApp() {
                       ? "bg-primary text-primary-foreground shadow-md shadow-primary/20"
                       : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
-                  title={sidebarCollapsed ? t(language, item.key as Parameters<typeof t>[1]) : undefined}
+                  title={sidebarCollapsed ? t(language, group.key as Parameters<typeof t>[1]) : undefined}
                 >
                   <Icon className="w-4.5 h-4.5 shrink-0" />
                   {!sidebarCollapsed && (
-                    <span className="truncate">{t(language, item.key as Parameters<typeof t>[1])}</span>
+                    <span className="truncate">{t(language, group.key as Parameters<typeof t>[1])}</span>
                   )}
-                  {!sidebarCollapsed && item.adminOnly && (
-                    <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 h-4">
-                      Admin
+                  {!sidebarCollapsed && isActive && group.tabs.length > 1 && (
+                    <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0 h-4 font-normal">
+                      {group.tabs.length}
                     </Badge>
                   )}
                 </button>
@@ -351,7 +421,7 @@ export function MainApp() {
             <Menu className="w-5 h-5" />
           </button>
           <h2 className="text-lg font-semibold truncate">
-            {t(language, navItems.find(n => n.id === activeTab)?.key as Parameters<typeof t>[1] || "executionDonciel")}
+            {t(language, allSubTabs.find(n => n.id === activeTab)?.key as Parameters<typeof t>[1] || "executionDonciel")}
           </h2>
           <div className="ml-auto flex items-center gap-2">
             {/* Export PDF */}
@@ -385,6 +455,34 @@ export function MainApp() {
           </div>
 
         </header>
+
+        {/* Bandeau des sous-onglets du groupe actif (défilement horizontal) */}
+        {activeGroup && activeGroup.tabs.length > 1 && (
+          <div
+            className="border-b border-border bg-muted/30 px-2 py-1.5 flex gap-1 overflow-x-auto shrink-0"
+            style={{ scrollbarWidth: "thin" }}
+          >
+            {activeGroup.tabs.map((sub) => {
+              const SubIcon = sub.icon;
+              const isSub = activeTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  onClick={() => setActiveTab(sub.id)}
+                  className={cn(
+                    "flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                    isSub
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                >
+                  <SubIcon className="w-3.5 h-3.5" />
+                  {t(language, sub.key as Parameters<typeof t>[1])}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Bandeau mode démo */}
         {user?.email === "demo@donciel.tm" && (

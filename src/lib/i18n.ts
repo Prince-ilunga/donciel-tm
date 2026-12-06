@@ -22,7 +22,16 @@ export const translations = {
     analytics360: "Analytics 360\u00b0",
     disciplineTab: "Discipline & Risque",
     leaderboardTab: "Communaut\u00e9",
-    
+
+    // Groupes de navigation (sidebar condensée)
+    groupMarket: "March\u00e9",
+    groupPrep: "Pr\u00e9paration",
+    groupTrading: "Trading",
+    groupReview: "Bilan & Analyse",
+    groupDiscipline: "Discipline & Coach",
+    groupAdmin: "Administration",
+    brokerAccount: "Compte Deriv",
+
     // Auth
     login: "Connexion",
     register: "Inscription",
@@ -342,7 +351,16 @@ export const translations = {
     analytics360: "360\u00b0 Analytics",
     disciplineTab: "Discipline & Risk",
     leaderboardTab: "Community",
-    
+
+    // Navigation groups (condensed sidebar)
+    groupMarket: "Market",
+    groupPrep: "Preparation",
+    groupTrading: "Trading",
+    groupReview: "Review & Analysis",
+    groupDiscipline: "Discipline & Coach",
+    groupAdmin: "Administration",
+    brokerAccount: "Deriv Account",
+
     // Auth
     login: "Login",
     register: "Register",
