@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type TabId = 'execution' | 'setup' | 'coach' | 'dashboard' | 'journal' | 'distribution' | 'timing' | 'notes' | 'news' | 'playbook' | 'money' | 'chart' | 'broker' | 'admin' | 'roles' | 'calendar' | 'analytics' | 'discipline' | 'leaderboard';
+export type TabId = 'execution' | 'setup' | 'coach' | 'dashboard' | 'journal' | 'distribution' | 'timing' | 'notes' | 'news' | 'playbook' | 'money' | 'chart' | 'derivchart' | 'broker' | 'admin' | 'roles' | 'calendar' | 'analytics' | 'discipline' | 'leaderboard';
 
 interface AppState {
   // Auth

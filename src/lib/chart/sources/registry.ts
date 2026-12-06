@@ -90,6 +90,9 @@ export function buildSourceChain(mode?: SourceMode): SourceChain {
   // Nouveau broker serveur  : [...serverSources,  new MonBrokerSource()]
 
   if (m === 'browser') return new SourceChain(browserSources);
-  if (m === 'server') return new SourceChain(serverSources);
+  // Mode forcé serveur : le flux navigateur reste en bout de chaîne —
+  // si l'egress du serveur ne peut pas joindre Deriv (520 Cloudflare),
+  // la charte bascule quand même sur le WS direct de l'utilisateur.
+  if (m === 'server') return new SourceChain([...serverSources, ...browserSources]);
   return new SourceChain([...browserSources, ...serverSources]);
 }

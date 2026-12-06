@@ -178,7 +178,14 @@ async function testRegistry() {
   auto.active.close();
 
   const server = buildSourceChain('server');
-  check('F3 server → relais serveur seul', server.active.id === 'deriv-server' && !server.failover());
+  // Mode forcé serveur : le flux navigateur est conservé en repli —
+  // si Vercel est bloqué par Deriv (520), la charte bascule sur le
+  // WS direct de l'utilisateur au lieu d'afficher une charte morte.
+  check(
+    'F3 server → relais serveur puis repli navigateur',
+    server.active.id === 'deriv-server' && server.failover() && server.active.id === 'deriv-browser'
+  );
+  server.active.close();
 
   const browser = buildSourceChain('browser');
   check('F4 browser → direct navigateur seul', browser.active.id === 'deriv-browser' && !browser.failover());
