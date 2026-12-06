@@ -3,6 +3,10 @@ import { db } from '@/lib/db';
 import { getAuthUser, demoReadonlyGuard } from '@/lib/auth';
 import { encryptSecret } from '@/lib/broker/crypto';
 import { DerivClient, DerivError } from '@/lib/broker/deriv';
+import {
+  mergeConnectValidation,
+  sanitizeBrowserValidation,
+} from '@/lib/broker/connect-validation';
 
 // ─── Compte broker connecté (Deriv) ───
 // GET    : statut du compte (aucun secret renvoyé)
@@ -92,28 +96,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validation réelle auprès de Deriv : authorize + balance (lecture seule).
+    // Sonde exécutée dans le navigateur (l'utilisateur valide le token depuis
+    // son IP résidentielle — l'egress datacenter du serveur peut être bloqué
+    // par Cloudflare, 520 ; voir docs/donciel-chart-pro/PLAN-FLUX-DERIV-NAVIGATEUR.md).
+    const browserValidation = sanitizeBrowserValidation(body?.browserValidation);
+
+    // Validation serveur (autoritaire quand Deriv est joignable depuis Vercel).
     const client = new DerivClient(token);
-    let test;
+    let serverTest;
     try {
-      test = await client.testConnection();
+      serverTest = await client.testConnection();
+    } catch (e) {
+      serverTest = { ok: false, error: e instanceof Error ? e.message : String(e) };
     } finally {
       client.close();
     }
-    if (!test.ok || !test.loginId) {
-      return NextResponse.json({ error: friendlyDerivError(test.error) }, { status: 400 });
+
+    const outcome = mergeConnectValidation(serverTest, browserValidation);
+    if (!outcome.accepted) {
+      return NextResponse.json(
+        { error: outcome.error, code: outcome.permanent ? 'InvalidToken' : 'NetworkError' },
+        { status: outcome.permanent ? 400 : 503 }
+      );
     }
 
     const data = {
       label,
       credentialsEncrypted: encryptSecret(token),
-      loginId: test.loginId,
+      loginId: outcome.loginId,
       status: 'active',
       lastError: null,
-      currency: test.currency || 'USD',
-      balance: typeof test.balance === 'number' ? test.balance : null,
-      scopes: test.scopes.join(','),
-      isVirtual: !!test.isVirtual,
+      currency: outcome.currency || 'USD',
+      balance: typeof outcome.balance === 'number' ? outcome.balance : null,
+      scopes: outcome.scopes.join(','),
+      isVirtual: outcome.isVirtual,
       lastSyncAt: new Date(),
     };
 
@@ -130,7 +146,7 @@ export async function POST(req: NextRequest) {
       account: {
         id: account.id, label: account.label, loginId: account.loginId, status: account.status,
         currency: account.currency, balance: account.balance, equity: account.equity,
-        scopes: test.scopes, isVirtual: account.isVirtual, lastSyncAt: account.lastSyncAt,
+        scopes: outcome.scopes, isVirtual: account.isVirtual, lastSyncAt: account.lastSyncAt,
         updatedAt: account.updatedAt,
       },
       encryptionConfigured: true,

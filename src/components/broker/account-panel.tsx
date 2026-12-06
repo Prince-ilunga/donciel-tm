@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Eye, EyeOff, Landmark, Link2, LogOut, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
+import { validateTokenInBrowser } from "@/lib/broker/browser-validate";
 
 // ─── Compte Deriv connecté ───
 // Le token est saisi une fois, validé par Deriv (authorize), chiffré
@@ -67,10 +68,25 @@ export function AccountPanel() {
     }
     setBusy(true);
     try {
+      // 1. Sonde navigateur : Deriv est joignable depuis l'IP de l'utilisateur
+      //    (le serveur peut être bloqué par Cloudflare, 520 — même mécanisme
+      //    que le flux de marché de la charte).
+      const probe = await validateTokenInBrowser(trimmed);
+      if (!probe.ok && ["InvalidToken", "AuthorizationRequired", "UnrecognizedToken"].includes(probe.errorCode || "")) {
+        toast.error(
+          fr
+            ? "Token Deriv invalide ou révoqué. Crée un nouveau jeton sur app.deriv.com (Réglages → jetons API)."
+            : "Deriv token invalid or revoked. Create a new one at app.deriv.com (Settings → API token)."
+        );
+        return;
+      }
+
+      // 2. Envoi au serveur : il revalide s'il peut joindre Deriv, sinon il
+      //    accepte la validation navigateur et chiffre le token.
       const res = await fetch("/api/broker/account", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: trimmed }),
+        body: JSON.stringify({ token: trimmed, browserValidation: probe }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
