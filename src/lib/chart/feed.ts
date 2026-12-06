@@ -1,18 +1,24 @@
 // ═════════════════════════════════════════════════════════════
-// DONCIEL CHART PRO — moteur de données de marché.
+// DONCIEL CHART PRO — moteur de données de marché (broker-agnostique).
 // - Chargement initial + pagination historique cursor-based (param `end`).
 // - Agrégation 1w/1mo depuis les bougies 1d.
 // - Cache mémoire par (symbole, TF) — les segments déjà téléchargés
 //   ne sont jamais re-téléchargés.
-// - Temps réel via le flux SSE existant (/api/broker/quotes, Deriv).
+// - Temps réel via le contrat standard MarketSource (sources/).
 //   Les ticks construisent/mettent à jour la bougie courante selon le TF.
+// - Chaîne de sources ordonnée : la charte bascule automatiquement sur
+//   la source suivante si l'active échoue (multi-brokers, sans retouche
+//   du moteur) et signale la source utilisée via onSource.
 // - Fusion sans doublons, ordre chronologique strict.
 // ═════════════════════════════════════════════════════════════
 
 import type { ChartCandle, FeedStatus, HistoryPage } from './types';
 import { aggregate, mergeCandles, tfBucketStart, tfById, type TimeframeDef } from './timeframes';
+import { buildSourceChain, type SourceChain } from './sources/registry';
+import type { TickStreamState } from './sources/types';
 
-const PAGE = 1000; // max par requête Deriv
+const PAGE = 1000; // plafond moteur ; chaque source borne pour son broker
+const TOP_UP = 300; // page de rechargement après reprise du flux
 
 // Cache partagé (survit aux remontages de composants, pas aux rechargements).
 const g = globalThis as unknown as { __doncielChartCache?: Map<string, ChartCandle[]> };
@@ -22,13 +28,17 @@ export interface FeedEvents {
   onStatus?: (status: FeedStatus, error?: string) => void;
   onHistory?: (candles: ChartCandle[], source: 'initial' | 'older') => void;
   onCandle?: (candle: ChartCandle, closed: boolean) => void;
+  /** Source de marché active (bascule multi-brokers). */
+  onSource?: (label: string) => void;
 }
 
 export class DataFeed {
   readonly symbol: string;
   readonly tf: TimeframeDef;
+  private readonly chain: SourceChain;
   protected events: FeedEvents;
-  private es: EventSource | null = null;
+  private unsubTicks: (() => void) | null = null;
+  private connecting = false;
   /** Bougie courante en construction (temps réel). */
   private liveCandle: ChartCandle | null = null;
   protected inflight = 0;
@@ -36,10 +46,17 @@ export class DataFeed {
   /** true quand le début de l'historique a été atteint (plus rien à paginer). */
   private exhausted = false;
 
-  constructor(symbol: string, tfSeconds: number, events: FeedEvents = {}) {
+  constructor(symbol: string, tfSeconds: number, events: FeedEvents = {}, chain?: SourceChain) {
     this.symbol = symbol;
     this.tf = tfById(tfSecondsToId(tfSeconds)) ?? { id: String(tfSeconds), label: `${tfSeconds}s`, seconds: tfSeconds, derivGranularity: clampGranularity(tfSeconds) };
+    this.chain = chain ?? buildSourceChain();
     this.events = events;
+    this.events.onSource?.(this.chain.label);
+  }
+
+  /** Identifiant de la source active (ex. 'deriv-server'). */
+  get activeSourceId(): string {
+    return this.chain.active.id;
   }
 
   private key(): string {
@@ -65,21 +82,36 @@ export class DataFeed {
     return this.tf.aggregateFrom ? Math.min(1000, Math.ceil(count * 2)) : count;
   }
 
+  /**
+   * Page de bougies via la source active. En cas d'échec réel de la
+   * source (erreur réseau/broker), bascule sur la source suivante de la
+   * chaîne et retente — dernière source en liste → l'erreur remonte.
+   */
   protected async fetchPage(end?: number, count = PAGE): Promise<HistoryPage> {
-    const params = new URLSearchParams({
-      symbol: this.symbol,
-      granularity: String(this.tf.derivGranularity),
-      count: String(count),
-    });
-    if (end) params.set('end', String(end));
-    const res = await fetch(`/api/broker/candles?${params}`);
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `Erreur ${res.status}`);
+    // Granularité SOURCE (1w/1mo sont agrégés depuis 1d).
+    const sec = this.tf.aggregateFrom ?? this.tf.seconds;
+    for (;;) {
+      try {
+        const raw = await this.chain.active.fetchCandles(this.symbol, sec, count, end);
+        return { candles: this.postProcess(raw), exhausted: raw.length < Math.min(count, PAGE) };
+      } catch (e) {
+        if (!this.failoverSource()) throw e;
+      }
     }
-    const data = await res.json();
-    const raw: Array<ChartCandle> = data.candles ?? [];
-    return { candles: this.postProcess(raw), exhausted: raw.length < Math.min(count, PAGE) };
+  }
+
+  /**
+   * Bascule sur la source suivante : notifie l'UI et réaccroche le flux
+   * temps réel à la nouvelle source. false → plus de source disponible.
+   */
+  private failoverSource(): boolean {
+    if (!this.chain.failover()) return false;
+    this.events.onSource?.(this.chain.label);
+    // Le flux temps réel suit la nouvelle source.
+    this.unsubTicks?.();
+    this.unsubTicks = null;
+    void this.connectLive();
+    return true;
   }
 
   /** Agrège (1w/1mo) puis déduplique le segment reçu. */
@@ -110,7 +142,7 @@ export class DataFeed {
       const all = this.store(page.candles);
       this.setStatus(page.exhausted ? 'ready' : 'ready');
       this.events.onHistory?.(all, 'initial');
-      this.connectLive();
+      void this.connectLive();
       return all;
     } catch (e) {
       this.setStatus('error', e instanceof Error ? e.message : 'Erreur de chargement');
@@ -157,29 +189,60 @@ export class DataFeed {
     }
   }
 
-  // ─── Temps réel (SSE) ────────────────────────────────────────
+  // ─── Temps réel (contrat MarketSource) ───────────────────────
 
-  protected connectLive() {
-    if (this.closed || this.es) return;
+  /** Souscrit au flux ticks de la source active (historique chargé). */
+  protected async connectLive() {
+    if (this.closed || this.unsubTicks || this.connecting) return;
+    this.connecting = true;
     try {
-      const es = new EventSource(`/api/broker/quotes?symbols=${encodeURIComponent(this.symbol)}`);
-      es.addEventListener('open', () => this.setStatus('live'));
-      es.addEventListener('hb', () => { if (!this.closed) this.setStatus('live'); });
-      es.addEventListener('quote', (ev) => {
-        if (this.closed) return;
-        try {
-          const q = JSON.parse((ev as MessageEvent).data) as { symbol: string; quote: number; epoch: number };
-          if (q.symbol !== this.symbol || !Number.isFinite(q.quote)) return;
-          this.applyTick(q.quote, q.epoch);
-        } catch { /* tick ignoré */ }
-      });
-      es.addEventListener('error', () => {
-        if (!this.closed) this.setStatus('ready'); // SSE reconnecte seul (navigateur)
-      });
-      this.es = es;
+      const unsub = await this.chain.active.subscribeTicks(
+        this.symbol,
+        (t) => {
+          if (!this.closed) this.applyTick(t.price, t.epochSec);
+        },
+        (state) => this.onStreamState(state)
+      );
+      if (this.closed) {
+        unsub?.();
+        return;
+      }
+      this.unsubTicks = unsub ?? null;
     } catch {
-      // SSE indisponible : la charte reste utilisable en historique.
+      // Souscription impossible (marché fermé, réseau) : la charte reste
+      // utilisable en historique.
+      if (!this.closed) this.setStatus('ready');
+    } finally {
+      this.connecting = false;
     }
+  }
+
+  /** États du flux signalés par la source (standard multi-brokers). */
+  private onStreamState(state: TickStreamState) {
+    if (this.closed) return;
+    if (state === 'live') this.setStatus('live');
+    else if (state === 'down') this.setStatus('ready'); // la source se rétablit seule
+    else if (state === 'resumed') this.refetchTopUp();
+  }
+
+  /**
+   * Recharge la page la plus récente après une reprise du flux ('resumed')
+   * et fusionne le segment dans le cache (sans doublons). Notifie comme un
+   * chargement initial : la vue rejoint le bord vivant de la série.
+   */
+  private refetchTopUp(): void {
+    if (this.closed || this.inflight > 0 || !this.unsubTicks) return;
+    void (async () => {
+      try {
+        this.setStatus('loading');
+        const page = await this.fetchPage(undefined, TOP_UP);
+        const all = this.store(page.candles);
+        this.setStatus('ready');
+        this.events.onHistory?.(all, 'initial');
+      } catch {
+        this.setStatus('ready');
+      }
+    })();
   }
 
   /** Intègre un tick dans la bougie courante du TF (création si rollover). */
@@ -232,8 +295,9 @@ export class DataFeed {
 
   close() {
     this.closed = true;
-    this.es?.close();
-    this.es = null;
+    this.unsubTicks?.();
+    this.unsubTicks = null;
+    this.chain.active.close();
   }
 
   /** Vide le cache du couple (symbole, TF) — utilisé par « Réinitialiser ». */

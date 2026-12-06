@@ -1,11 +1,12 @@
-// Tests du flux navigateur (option A) — client WS, BrowserDerivFeed, fabrique.
+// Tests du flux navigateur — client WS, DataFeed sur source navigateur, fabrique.
 // Exécution : bun scripts/tests/test_browser_feed.ts
 import {
   fetchCandlesViaWs,
   getDerivWs,
   resetDerivWsForTests,
 } from '../../src/lib/chart/derivWs';
-import { BrowserDerivFeed } from '../../src/lib/chart/browserFeed';
+import { DerivBrowserSource } from '../../src/lib/chart/sources/derivBrowser';
+import { SourceChain } from '../../src/lib/chart/sources/registry';
 import { DataFeed } from '../../src/lib/chart/feed';
 import { createFeed } from '../../src/lib/chart/feedFactory';
 import type { FeedEvents } from '../../src/lib/chart/feed';
@@ -138,7 +139,7 @@ async function testClientCore() {
   check('A7 dispose : aucune reconnexion', factoryCalls === 1);
 }
 
-// ─── B. BrowserDerivFeed ─────────────────────────────────────
+// ─── B. DataFeed sur source navigateur ───────────────────────
 interface EventsProbe { statuses: string[]; histories: Array<{ n: number; source: string }>; candles: ChartCandle[]; }
 function mkProbe(): { probe: EventsProbe; events: FeedEvents } {
   const pr: EventsProbe = { statuses: [], histories: [], candles: [] };
@@ -151,7 +152,7 @@ function mkProbe(): { probe: EventsProbe; events: FeedEvents } {
 }
 
 async function testBrowserFeed() {
-  console.log('\n── B. BrowserDerivFeed (héritage DataFeed) ──');
+  console.log('\n── B. DataFeed + DerivBrowserSource ──');
   resetDerivWsForTests();
   const sock = new FakeWebSocket();
   const ws = getDerivWs({ throttleMs: 0, backoffMs: 20, url: 'ws://mock' });
@@ -164,7 +165,8 @@ async function testBrowserFeed() {
 
   // 8. loadInitial via WS
   const { probe, events } = mkProbe();
-  const feed = new BrowserDerivFeed('frxTESTB', 900, events);
+  const feed = new DataFeed('frxTESTB', 900, events, new SourceChain([new DerivBrowserSource()]));
+  check('B8-0 source active = deriv-browser', feed.activeSourceId === 'deriv-browser');
   const rp = feed.loadInitial(100);
   await tick();
   const sent = sock.lastSent() as { ticks_history: string; style: string; granularity: number; count: number };
@@ -225,12 +227,12 @@ async function testFactory() {
 
   process.env.NEXT_PUBLIC_DERIV_FEED = 'browser';
   let f = await createFeed('frxF1', 3600, {});
-  check('C1 mode browser → BrowserDerivFeed', f instanceof BrowserDerivFeed);
+  check('C1 mode browser → source navigateur', f.activeSourceId === 'deriv-browser');
   f.close();
 
   process.env.NEXT_PUBLIC_DERIV_FEED = 'server';
   f = await createFeed('frxF2', 3600, {});
-  check('C2 mode server → DataFeed historique', !(f instanceof BrowserDerivFeed) && f instanceof DataFeed);
+  check('C2 mode server → source serveur', f.activeSourceId === 'deriv-server');
   f.close();
 
   // auto : WS mock opérationnel → navigateur
@@ -241,7 +243,7 @@ async function testFactory() {
   const pa = createFeed('frxF3', 3600, {});
   sock.open();
   f = await pa;
-  check('C3 auto + WS OK → BrowserDerivFeed', f instanceof BrowserDerivFeed);
+  check('C3 auto + WS OK → source navigateur', f.activeSourceId === 'deriv-browser');
   f.close();
 
   // auto : WS qui échoue immédiatement → repli serveur
@@ -250,7 +252,7 @@ async function testFactory() {
   ws2.setSocketFactory(() => { const s = new FakeWebSocket(); queueMicrotask(() => s.close()); return s; });
   const pf = createFeed('frxF4', 3600, {});
   f = await Promise.race([pf, tick(3000).then(() => null)]);
-  check('C4 auto + WS KO → repli DataFeed serveur', f instanceof DataFeed && !(f instanceof BrowserDerivFeed));
+  check('C4 auto + WS KO → repli serveur', f !== null && f.activeSourceId === 'deriv-server');
   f?.close();
   ws2.dispose();
 

@@ -154,6 +154,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
   const [legend, setLegend] = useState<{ time?: number; o?: number; h?: number; l?: number; c?: number; v?: number; change?: number }>({});
   const [feedStatus, setFeedStatus] = useState<string>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [sourceLabel, setSourceLabel] = useState<string | null>(null);
   const [livePrice, setLivePrice] = useState<number | null>(null);
   const [showGoLive, setShowGoLive] = useState(false);
 
@@ -474,13 +475,14 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
     const store = useChartStore.getState();
     const tf: TimeframeDef = tfBySeconds(timeframe) ?? { id: `${timeframe}s`, label: `${timeframe}s`, seconds: timeframe, derivGranularity: timeframe };
     void (async () => {
-      // Source sélectionnée par NEXT_PUBLIC_DERIV_FEED (browser | server | auto) :
-      // flux navigateur direct (option A) ou routes serveur historiques.
+      // Chaîne de sources de marché standard (sources/registry.ts) :
+      // la première joignable gagne, bascule automatique en cas d'échec.
       const feed = await createFeed(symbol, tf.seconds, {
       onStatus: (status, err) => {
         setFeedStatus(status);
         setError(err ?? null);
       },
+      onSource: (label) => setSourceLabel(label),
       onHistory: (candles, source) => {
         candlesRef.current = candles;
         store.setHasVolume(hasMeaningfulVolume(candles));
@@ -890,6 +892,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
         {feedStatus === 'loading' && <span className="text-[11px] text-muted-foreground">Chargement…</span>}
         {feedStatus === 'loading-history' && <span className="text-[11px] text-muted-foreground">Historique…</span>}
         {feedStatus === 'error' && <span className="text-[11px] text-red-500">Erreur de flux</span>}
+        {sourceLabel && <span className="text-[10px] text-muted-foreground/70">· {sourceLabel}</span>}
       </div>
 
       {/* Retour au live */}

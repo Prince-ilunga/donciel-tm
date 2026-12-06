@@ -33,14 +33,21 @@ interface QuoteEvent {
   epoch: number;
 }
 
+/** Cache d'instruments partagé (5 min) — lu de façon synchrone. */
+function readInstrumentsCache(): BrokerInstrument[] | null {
+  const g = globalThis as unknown as { __doncielInstruments?: { instruments: BrokerInstrument[]; fetchedAt: number } };
+  const cached = g.__doncielInstruments;
+  return cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000 ? cached.instruments : null;
+}
+
 export function WatchlistPanel({ onClose }: { onClose?: () => void }) {
   const language = useAppStore((s) => s.language);
   const lang = language === 'en' ? 'en' : 'fr';
   const symbol = useChartStore((s) => s.symbol);
   const setSymbol = useChartStore((s) => s.setSymbol);
 
-  const [instruments, setInstruments] = useState<BrokerInstrument[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [instruments, setInstruments] = useState<BrokerInstrument[]>(() => readInstrumentsCache() ?? []);
+  const [loading, setLoading] = useState(() => readInstrumentsCache() === null);
   const [query, setQuery] = useState('');
   const [favorites, setFavorites] = useState<Array<{ symbol: string; displayName: string }>>([]);
   const [quotes, setQuotes] = useState<Map<string, { price: number; dir: 'up' | 'down' }>>(new Map());
@@ -50,14 +57,7 @@ export function WatchlistPanel({ onClose }: { onClose?: () => void }) {
 
   // Instruments (cache 5 min, même clé que la toolbar)
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const g = globalThis as any;
-    const cached = g.__doncielInstruments as { instruments: BrokerInstrument[]; fetchedAt: number } | undefined;
-    if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
-      setInstruments(cached.instruments);
-      setLoading(false);
-      return;
-    }
+    if (readInstrumentsCache()) return; // cache frais : état déjà initialisé
     fetch('/api/broker/instruments')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP'))))
       .then((data) => {
