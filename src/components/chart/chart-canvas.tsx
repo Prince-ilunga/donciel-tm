@@ -33,7 +33,8 @@ import {
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import { useChartStore } from '@/stores/chart-store';
-import { DataFeed } from '@/lib/chart/feed';
+import { createFeed } from '@/lib/chart/feedFactory';
+import type { DataFeed } from '@/lib/chart/feed';
 import { tfBySeconds, toHeikinAshi, type TimeframeDef } from '@/lib/chart/timeframes';
 import { INDICATOR_DEFS, getIndicatorDef, defaultParams, hasMeaningfulVolume } from '@/lib/chart/indicators';
 import { runCustomIndicator, type CustomIndicatorResult } from '@/lib/chart/sdk';
@@ -468,9 +469,14 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
     const chart = chartRef.current;
     if (!chart) return;
     feedRef.current?.close();
+    feedRef.current = null;
+    let cancelled = false;
     const store = useChartStore.getState();
     const tf: TimeframeDef = tfBySeconds(timeframe) ?? { id: `${timeframe}s`, label: `${timeframe}s`, seconds: timeframe, derivGranularity: timeframe };
-    const feed = new DataFeed(symbol, tf.seconds, {
+    void (async () => {
+      // Source sélectionnée par NEXT_PUBLIC_DERIV_FEED (browser | server | auto) :
+      // flux navigateur direct (option A) ou routes serveur historiques.
+      const feed = await createFeed(symbol, tf.seconds, {
       onStatus: (status, err) => {
         setFeedStatus(status);
         setError(err ?? null);
@@ -515,9 +521,12 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, ChartCanvasProps>(funct
           rebuildIndicators(!closed);
         }
       },
-    });
-    feedRef.current = feed;
-    void feed.loadInitial(600);
+      });
+      if (cancelled) { feed.close(); return; }
+      feedRef.current = feed;
+      await feed.loadInitial(600);
+    })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, timeframe]);
 

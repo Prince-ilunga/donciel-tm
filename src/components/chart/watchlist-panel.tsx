@@ -3,10 +3,12 @@
 // ═════════════════════════════════════════════════════════════
 // DONCIEL CHART PRO — panneau latéral : recherche d'actifs, favoris
 // (persistés via /api/broker/watchlist), cotations temps réel via le
-// flux SSE existant (max 10 symboles par flux, côté serveur).
+// WS navigateur partagé (option A) ; repli SSE serveur historique
+// si le WS est indisponible.
 // ═════════════════════════════════════════════════════════════
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getDerivWs } from '@/lib/chart/derivWs';
 import { Search, Star, X, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -44,6 +46,7 @@ export function WatchlistPanel({ onClose }: { onClose?: () => void }) {
   const [quotes, setQuotes] = useState<Map<string, { price: number; dir: 'up' | 'down' }>>(new Map());
   const [showOnlyFavorites, setShowOnlyFavorites] = useState(false);
   const esRef = useRef<EventSource | null>(null);
+  const disposersRef = useRef<Array<() => void>>([]);
 
   // Instruments (cache 5 min, même clé que la toolbar)
   useEffect(() => {
@@ -104,22 +107,51 @@ export function WatchlistPanel({ onClose }: { onClose?: () => void }) {
 
   useEffect(() => {
     esRef.current?.close();
+    esRef.current = null;
+    disposersRef.current.forEach((d) => d());
+    disposersRef.current = [];
     if (visibleSymbols.length === 0) return;
-    const es = new EventSource(`/api/broker/quotes?symbols=${encodeURIComponent(visibleSymbols.join(','))}`);
-    esRef.current = es;
-    es.addEventListener('quote', (ev) => {
+    let cancelled = false;
+    const applyQuote = (sym: string, quote: number) => {
+      setQuotes((prev) => {
+        const next = new Map(prev);
+        const old = prev.get(sym);
+        next.set(sym, { price: quote, dir: old ? (quote > old.price ? 'up' : quote < old.price ? 'down' : old.dir) : 'up' });
+        return next;
+      });
+    };
+    // Flux navigateur direct (WS public Deriv, connexion partagée avec la
+    // charte) ; repli sur le SSE serveur historique si le WS est indisponible.
+    void (async () => {
       try {
-        const q = JSON.parse((ev as MessageEvent).data) as QuoteEvent;
-        if (!q?.symbol || !Number.isFinite(q.quote)) return;
-        setQuotes((prev) => {
-          const next = new Map(prev);
-          const old = prev.get(q.symbol);
-          next.set(q.symbol, { price: q.quote, dir: old ? (q.quote > old.price ? 'up' : q.quote < old.price ? 'down' : old.dir) : 'up' });
-          return next;
+        const ws = getDerivWs();
+        await ws.connect(5000);
+        if (cancelled) return;
+        const disposers = await Promise.all(
+          visibleSymbols.map((sym) => ws.subscribeTicks(sym, (t) => applyQuote(t.symbol, t.quote)))
+        );
+        if (cancelled) { disposers.forEach((d) => d()); return; }
+        disposersRef.current = disposers;
+      } catch {
+        if (cancelled) return;
+        const es = new EventSource(`/api/broker/quotes?symbols=${encodeURIComponent(visibleSymbols.join(','))}`);
+        esRef.current = es;
+        es.addEventListener('quote', (ev) => {
+          try {
+            const q = JSON.parse((ev as MessageEvent).data) as QuoteEvent;
+            if (!q?.symbol || !Number.isFinite(q.quote)) return;
+            applyQuote(q.symbol, q.quote);
+          } catch { /* ignore */ }
         });
-      } catch { /* ignore */ }
-    });
-    return () => es.close();
+      }
+    })();
+    return () => {
+      cancelled = true;
+      disposersRef.current.forEach((d) => d());
+      disposersRef.current = [];
+      esRef.current?.close();
+      esRef.current = null;
+    };
   }, [visibleSymbols]);
 
   const filtered = useMemo(() => {

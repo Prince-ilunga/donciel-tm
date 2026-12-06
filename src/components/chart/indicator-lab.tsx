@@ -25,6 +25,7 @@ import {
 import { useAppStore } from '@/stores/app-store';
 import { useChartStore, type CustomIndicatorItem } from '@/stores/chart-store';
 import { runCustomIndicator, SAMPLE_INDICATOR_CODE } from '@/lib/chart/sdk';
+import { fetchCandlesViaWs, getDerivWs } from '@/lib/chart/derivWs';
 
 interface IndicatorLabProps {
   open: boolean;
@@ -90,16 +91,28 @@ export function IndicatorLab({ open, onClose }: IndicatorLabProps) {
     setResult(null);
     try {
       // Utilise les bougies réellement chargées (le store n'expose pas le
-      // tableau — on repasse par le feed via un fetch REST léger : 100 bougies).
+      // tableau — source légère de 300 bougies : WS navigateur partagé,
+      // repli sur la route serveur historique si le WS est indisponible).
       const { symbol, timeframe } = store;
       const tf = { 60: 60, 180: 180, 300: 300, 900: 900, 1800: 1800, 3600: 3600, 7200: 7200, 14400: 14400, 86400: 86400 }[timeframe as number];
       const granularity = tf ?? 3600;
-      const res = await fetch(`/api/broker/candles?symbol=${encodeURIComponent(symbol)}&granularity=${granularity}&count=300`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Données indisponibles');
-      const candles = (data.candles ?? []).map(
-        (c: { time: number; open: number; high: number; low: number; close: number; volume?: number }) => c
-      );
+      let candles: Array<{ time: number; open: number; high: number; low: number; close: number; volume?: number }> = [];
+      let viaWs = true;
+      try {
+        const ws = getDerivWs();
+        await ws.connect(5000);
+        candles = await fetchCandlesViaWs(symbol, granularity, 300);
+      } catch {
+        viaWs = false;
+      }
+      if (!viaWs) {
+        const res = await fetch(`/api/broker/candles?symbol=${encodeURIComponent(symbol)}&granularity=${granularity}&count=300`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Données indisponibles');
+        candles = (data.candles ?? []).map(
+          (c: { time: number; open: number; high: number; low: number; close: number; volume?: number }) => c
+        );
+      }
       const outcome = await runCustomIndicator(code, candles, {});
       if (outcome.ok) {
         setResult({

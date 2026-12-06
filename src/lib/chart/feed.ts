@@ -27,12 +27,12 @@ export interface FeedEvents {
 export class DataFeed {
   readonly symbol: string;
   readonly tf: TimeframeDef;
-  private events: FeedEvents;
+  protected events: FeedEvents;
   private es: EventSource | null = null;
   /** Bougie courante en construction (temps réel). */
   private liveCandle: ChartCandle | null = null;
-  private inflight = 0;
-  private closed = false;
+  protected inflight = 0;
+  protected closed = false;
   /** true quand le début de l'historique a été atteint (plus rien à paginer). */
   private exhausted = false;
 
@@ -56,7 +56,7 @@ export class DataFeed {
     return this.exhausted;
   }
 
-  private setStatus(s: FeedStatus, error?: string) {
+  protected setStatus(s: FeedStatus, error?: string) {
     this.events.onStatus?.(s, error);
   }
 
@@ -65,7 +65,7 @@ export class DataFeed {
     return this.tf.aggregateFrom ? Math.min(1000, Math.ceil(count * 2)) : count;
   }
 
-  private async fetchPage(end?: number, count = PAGE): Promise<HistoryPage> {
+  protected async fetchPage(end?: number, count = PAGE): Promise<HistoryPage> {
     const params = new URLSearchParams({
       symbol: this.symbol,
       granularity: String(this.tf.derivGranularity),
@@ -83,7 +83,7 @@ export class DataFeed {
   }
 
   /** Agrège (1w/1mo) puis déduplique le segment reçu. */
-  private postProcess(raw: ChartCandle[]): ChartCandle[] {
+  protected postProcess(raw: ChartCandle[]): ChartCandle[] {
     let candles = raw;
     if (this.tf.aggregateFrom) candles = aggregate(raw, this.tf);
     // Validation + normalisation : epochs valides, OHLC cohérent, tri.
@@ -94,7 +94,7 @@ export class DataFeed {
     return candles;
   }
 
-  private store(candles: ChartCandle[]) {
+  protected store(candles: ChartCandle[]) {
     const merged = mergeCandles(this.candles, candles);
     CACHE.set(this.key(), merged);
     return merged;
@@ -159,7 +159,7 @@ export class DataFeed {
 
   // ─── Temps réel (SSE) ────────────────────────────────────────
 
-  connectLive() {
+  protected connectLive() {
     if (this.closed || this.es) return;
     try {
       const es = new EventSource(`/api/broker/quotes?symbols=${encodeURIComponent(this.symbol)}`);
@@ -183,10 +183,14 @@ export class DataFeed {
   }
 
   /** Intègre un tick dans la bougie courante du TF (création si rollover). */
-  private applyTick(price: number, epochSec: number) {
+  protected applyTick(price: number, epochSec: number) {
     const bucket = tfBucketStart(epochSec, this.tf);
     const existing = this.candles;
     const last = existing[existing.length - 1];
+
+    // Tick antérieur à la série connue (réponse d'abonnement Deriv, backfill
+    // en cours de pagination) : ignoré SANS altérer la bougie live en cours.
+    if (last && bucket < last.time && last.time !== bucket) return;
 
     if (this.liveCandle && this.liveCandle.time !== bucket) {
       // Bougie précédente clôturée.
