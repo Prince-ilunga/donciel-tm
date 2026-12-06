@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/auth';
 import { DerivClient } from '@/lib/broker/deriv';
 import { TRADINGVIEW_INSTRUMENTS } from '@/lib/broker/symbols';
-import { PUBLIC_INSTRUMENTS } from '@/lib/market/yahoo';
+import { PUBLIC_INSTRUMENTS } from '@/lib/market/publicData';
 import type { BrokerInstrument } from '@/lib/broker/types';
 
 // ─── GET : liste des actifs (public Deriv + fallbacks TradingView) ───

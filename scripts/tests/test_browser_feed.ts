@@ -232,17 +232,17 @@ async function testFactory() {
   // « Deriv Officiel » et la connexion de compte (hors charte).
   process.env.NEXT_PUBLIC_DERIV_FEED = 'browser';
   let f = await createFeed('frxF1', 3600, {});
-  check('C1 mode browser → Marchés publics', f.activeSourceId === 'yahoo-server');
+  check('C1 mode browser → Marchés publics', f.activeSourceId === 'public-data');
   f.close();
 
   process.env.NEXT_PUBLIC_DERIV_FEED = 'server';
   f = await createFeed('frxF2', 3600, {});
-  check('C2 mode server → Marchés publics', f.activeSourceId === 'yahoo-server');
+  check('C2 mode server → Marchés publics', f.activeSourceId === 'public-data');
   f.close();
 
   process.env.NEXT_PUBLIC_DERIV_FEED = 'auto';
   f = await createFeed('frxF3', 3600, {});
-  check('C3 mode auto → Marchés publics', f.activeSourceId === 'yahoo-server');
+  check('C3 mode auto → Marchés publics', f.activeSourceId === 'public-data');
   f.close();
 
   delete process.env.NEXT_PUBLIC_DERIV_FEED;

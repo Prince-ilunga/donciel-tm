@@ -15,7 +15,7 @@
 //   toutes les compositions aboutissent à la même chaîne.
 // ═════════════════════════════════════════════════════════════
 
-import { YahooServerSource } from './yahooServer';
+import { PublicServerSource } from './publicServer';
 import type { MarketSource } from './types';
 
 export type SourceMode = 'browser' | 'server' | 'auto';
@@ -87,7 +87,7 @@ export function buildSourceChain(mode?: SourceMode): SourceChain {
   void mode; // compat : les modes ne différencient plus la chaîne
 
   // ── Adaptateurs enregistrés ─────────────────────────────────
-  const publicSources: MarketSource[] = [new YahooServerSource()];
+  const publicSources: MarketSource[] = [new PublicServerSource()];
   // Nouveau broker : [...publicSources, new MonBrokerSource()]
 
   return new SourceChain(publicSources);

@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/auth';
 import { DERIV_GRANULARITIES } from '@/lib/broker/symbols';
-import { fetchYahooCandles, yahooSymbolFor } from '@/lib/market/yahoo';
+import { fetchPublicCandles, isCoveredInstrument } from '@/lib/market/publicData';
 
-// ─── GET : bougies OHLC réelles « Marchés publics » (Yahoo Finance) ───
+// ─── GET : bougies OHLC réelles « Marchés publics » ───
 // Source de marché de DONCIEL CHART PRO en remplacement du flux Deriv
-// (bloqué côté datacenter : 520 Cloudflare). Endpoint public Yahoo,
-// sans clé ni compte : forex, or/argent, crypto, indices, pétrole.
+// (bloqué côté datacenter : 520 Cloudflare) et de Yahoo Finance seul
+// (429 systématique depuis les IP datacenter). Fournisseurs, dans
+// l'ordre : Binance (miroir public, crypto + or PAXG + EURUSD/GBPUSD/
+// AUDUSD) → Twelve Data si TWELVE_DATA_API_KEY → Yahoo (durci).
 // Query: ?symbol=frxXAUUSD&granularity=3600&count=300[&end=<epoch>]
 // `end` (epoch secondes) : pagination rétrograde du chargement progressif.
 // Les actifs Deriv synthétiques (R_*, BOOM…) ne sont pas couverts : ils
@@ -39,19 +41,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Paramètre end invalide (epoch secondes attendu)' }, { status: 400 });
     }
 
-    const ySymbol = yahooSymbolFor(symbol);
-    if (!ySymbol) {
+    if (!isCoveredInstrument(symbol)) {
       return NextResponse.json(
         {
           error:
-            'Actif non couvert par la source Marchés publics (forex, or/argent, crypto et indices sont disponibles ; les actifs synthétiques Deriv — Volatility, Boom/Crash… — restent accessibles via l\u2019onglet Deriv Officiel).',
+            'Actif non couvert par la source Marchés publics (crypto, or via PAXG et EURUSD/GBPUSD/AUDUSD passent par Binance ; les indices passent par Yahoo ; les actifs synthétiques Deriv — Volatility, Boom/Crash… — restent accessibles via l\u2019onglet Deriv Officiel).',
         },
         { status: 400 }
       );
     }
 
-    const candles = await fetchYahooCandles(ySymbol, granularity, count, end);
-    return NextResponse.json({ symbol, granularity, end: end ?? 'latest', source: 'yahoo', candles });
+    const candles = await fetchPublicCandles(symbol, granularity, count, end);
+    return NextResponse.json({ symbol, granularity, end: end ?? 'latest', source: 'public', candles });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     console.error('Market public candles error:', message);

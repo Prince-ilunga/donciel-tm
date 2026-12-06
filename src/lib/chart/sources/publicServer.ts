@@ -1,10 +1,11 @@
 // ═════════════════════════════════════════════════════════════
-// Source de marché « Marchés publics — Yahoo Finance ».
+// Source de marché « Marchés publics — Binance/Yahoo ».
 // Adaptateur du contrat MarketSource : cours réels sans clé ni
 // compte, servis par la route /api/market/candles (le serveur
-// interroge l'endpoint public Yahoo — aucun WS et aucun egress
-// Deriv/Cloudflare). Le temps réel est un polling léger (8 s)
-// de la bougie en cours, tolérant aux coupures ('down'/'resumed').
+// interroge Binance — miroir public — puis Twelve Data/Yahoo ;
+// aucun WS et aucun egress Deriv/Cloudflare). Le temps réel est
+// un polling léger (8 s) de la bougie en cours, tolérant aux
+// coupures ('down'/'resumed').
 // ═════════════════════════════════════════════════════════════
 
 import type { ChartCandle } from '../types';
@@ -13,9 +14,9 @@ import type { MarketSource, SourceTick, TickStreamState, TickUnsubscriber } from
 const MAX_CANDLES = 1000;
 const POLL_MS = 8000;
 
-export class YahooServerSource implements MarketSource {
-  readonly id = 'yahoo-server';
-  readonly label = 'Marchés publics — Yahoo Finance';
+export class PublicServerSource implements MarketSource {
+  readonly id = 'public-data';
+  readonly label = 'Marchés publics — Binance/Yahoo';
 
   async fetchCandles(
     symbol: string,

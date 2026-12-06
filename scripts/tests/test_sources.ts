@@ -3,7 +3,7 @@
 import { DataFeed } from '../../src/lib/chart/feed';
 import type { FeedEvents } from '../../src/lib/chart/feed';
 import { SourceChain, buildSourceChain, sourceModeFromEnv } from '../../src/lib/chart/sources/registry';
-import { YahooServerSource } from '../../src/lib/chart/sources/yahooServer';
+import { PublicServerSource } from '../../src/lib/chart/sources/publicServer';
 import { clampDerivGranularity } from '../../src/lib/chart/sources/derivServer';
 import type { MarketSource, SourceTick, TickStreamState, TickUnsubscriber } from '../../src/lib/chart/sources/types';
 import type { ChartCandle } from '../../src/lib/chart/types';
@@ -174,20 +174,20 @@ async function testRegistry() {
   delete process.env.NEXT_PUBLIC_DERIV_FEED;
   check('F1 mode par défaut = auto', sourceModeFromEnv() === 'auto');
   const auto = buildSourceChain('auto');
-  check('F2 auto → Marchés publics (Yahoo) seul', auto.active.id === 'yahoo-server' && !auto.failover());
+  check('F2 auto → Marchés publics (Binance/Yahoo) seul', auto.active.id === 'public-data' && !auto.failover());
   auto.active.close();
 
   const server = buildSourceChain('server');
   // Les modes ne différencient plus la chaîne : le flux Deriv n'est
   // plus utilisé par la charte (520 Cloudflare sur l'egress datacenter).
-  check('F3 server → Marchés publics (Yahoo) seul', server.active.id === 'yahoo-server' && !server.failover());
+  check('F3 server → Marchés publics (Binance/Yahoo) seul', server.active.id === 'public-data' && !server.failover());
   server.active.close();
 
   const browser = buildSourceChain('browser');
-  check('F4 browser → Marchés publics (Yahoo) seul', browser.active.id === 'yahoo-server' && !browser.failover());
+  check('F4 browser → Marchés publics (Binance/Yahoo) seul', browser.active.id === 'public-data' && !browser.failover());
 
   // Adaptateurs réels : identifiants et libellés stables
-  const ys = new YahooServerSource();
+  const ys = new PublicServerSource();
   check('F5 libellé non vide', ys.label.length > 0);
 
   // clamp des granularités Deriv (180 valide, 604800 → 3600)
