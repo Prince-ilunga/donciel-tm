@@ -7,6 +7,7 @@ import { useStats, useTrades } from "@/lib/hooks";
 import { useTimeFilter } from "@/lib/use-time-filter";
 import { TimeFilterBar } from "@/components/shared/time-filter-bar";
 import { cn, getContractSize } from "@/lib/utils";
+import { AssetSelect } from "@/components/dashboard/asset-select";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,7 +77,6 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 
 // ─── Constants ───────────────────────────────────────────────
-const DEFAULT_PAIRS = ["XAUUSD", "VOLATILITÉ 75 1S", "VOLATILITE 50 1S"];
 const SESSIONS = ["LONDON", "NEW YORK", "ASIE", "OVERLAP", "MACRO CHER", "MACRO PEU CHER"];
 const MARKET_CONDITIONS = ["CONTINUATION", "RETRACEMENT"];
 const TIMEFRAMES_ANALYSIS = ["M15", "M30", "H1", "H4", "D1", "W1"];
@@ -1369,15 +1369,14 @@ function TradeFormDialog({
                     </PopoverContent>
                   </Popover>
                 </div>
-                {/* Pair */}
+                {/* Actif */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">{t(language, "pair")} *</Label>
-                  <Select value={formData.pair} onValueChange={handlePairChange}>
-                    <SelectTrigger className="w-full h-9"><SelectValue placeholder={language === "fr" ? "Sélectionner" : "Select"} /></SelectTrigger>
-                    <SelectContent>
-                      {DEFAULT_PAIRS.map(p => <SelectItem key={p} value={p}><span className="font-mono">{p}</span></SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Label className="text-xs font-medium">{t(language, "asset")} *</Label>
+                  <AssetSelect
+                    value={formData.pair}
+                    onChange={handlePairChange}
+                    language={language}
+                  />
                 </div>
                 {/* Direction */}
                 <div className="space-y-1.5">
