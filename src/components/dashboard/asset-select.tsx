@@ -37,18 +37,49 @@ const MARKET_LABELS: Record<string, { fr: string; en: string }> = {
   tradingview: { fr: "Indices & Matières Premières", en: "Indices & Commodities" },
 };
 
-/** Liste de secours si /api/broker/instruments est indisponible. */
-const FALLBACK_ASSETS: AssetOption[] = [
-  ...["XAUUSD", "XAGUSD", "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "NZD/USD", "USD/CHF", "USD/CAD", "EUR/JPY", "GBP/JPY"]
-    .map((v) => ({ value: v, symbol: v, market: "forex" })),
-  ...["BTC/USD", "ETH/USD"].map((v) => ({ value: v, symbol: v, market: "cryptocurrency" })),
-  ...[
-    "VOLATILITÉ 10 1S", "VOLATILITÉ 25 1S", "VOLATILITE 50 1S", "VOLATILITÉ 75 1S", "VOLATILITÉ 100 1S",
-    "BOOM 300", "BOOM 500", "BOOM 1000", "CRASH 300", "CRASH 500", "CRASH 1000",
-    "STEP INDEX", "JUMP 25", "JUMP 50", "JUMP 75", "JUMP 100", "RANGE BREAK 200",
+/** Liste de secours : catalogue Deriv complet (noms officiels) — utilisé
+ * si /api/broker/instruments est indisponible ou dégradé, et fusionné
+ * avec la réponse API pour compléter les actifs manquants. */
+const STATIC_DERIV_ASSETS: AssetOption[] = [
+  // Forex — majeures et croisées
+  ...["AUD/USD", "EUR/USD", "GBP/USD", "NZD/USD", "USD/CAD", "USD/CHF", "USD/JPY",
+    "AUD/CAD", "AUD/CHF", "AUD/JPY", "AUD/NZD", "CAD/CHF", "CAD/JPY", "CHF/JPY",
+    "EUR/AUD", "EUR/CAD", "EUR/CHF", "EUR/GBP", "EUR/JPY", "EUR/NZD",
+    "GBP/AUD", "GBP/CAD", "GBP/CHF", "GBP/JPY", "GBP/NZD",
+    "NZD/CAD", "NZD/CHF", "NZD/JPY",
+    // Exotiques
+    "USD/ARS", "USD/BRL", "USD/CLP", "USD/CNH", "USD/DZD", "USD/IDR", "USD/INR",
+    "USD/KES", "USD/LBP", "USD/MXN", "USD/MYR", "USD/NGN", "USD/PKR", "USD/PHP",
+    "USD/RUB", "USD/SGD", "USD/THB", "USD/TRY", "USD/VND", "USD/ZAR",
+  ].map((v) => ({ value: v, symbol: v, market: "forex" })),
+  // Métaux
+  ...["XAU/USD", "XAG/USD", "XPT/USD", "XPD/USD"].map((v) => ({ value: v, symbol: v, market: "forex" })),
+  // Cryptomonnaies
+  ...["BTC/USD", "ETH/USD", "XRP/USD", "LTC/USD", "SOL/USD", "ADA/USD", "BNB/USD",
+    "DOGE/USD", "DOT/USD", "LINK/USD", "AVAX/USD", "TRX/USD", "MATIC/USD",
+    "BCH/USD", "XLM/USD", "EOS/USD", "SHIB/USD",
+  ].map((v) => ({ value: v, symbol: v, market: "cryptocurrency" })),
+  // Indices synthétiques Deriv — volatilité continue et (1s)
+  ...["Volatility 10 Index", "Volatility 25 Index", "Volatility 50 Index",
+    "Volatility 75 Index", "Volatility 100 Index",
+    "Volatility 10 (1s) Index", "Volatility 25 (1s) Index", "Volatility 50 (1s) Index",
+    "Volatility 75 (1s) Index", "Volatility 100 (1s) Index",
+    // Boom / Crash
+    "Boom 300 Index", "Boom 500 Index", "Boom 1000 Index",
+    "Boom 300 (1s) Index", "Boom 500 (1s) Index", "Boom 600 (1s) Index", "Boom 900 (1s) Index",
+    "Crash 300 Index", "Crash 500 Index", "Crash 1000 Index",
+    "Crash 300 (1s) Index", "Crash 500 (1s) Index", "Crash 600 (1s) Index", "Crash 900 (1s) Index",
+    // Step, Jump, Range Break
+    "Step Index",
+    "Jump 10 Index", "Jump 25 Index", "Jump 50 Index", "Jump 75 Index", "Jump 100 Index",
+    "Range Break 100 Index", "Range Break 200 Index",
   ].map((v) => ({ value: v, symbol: v, market: "synthetic_index" })),
+  // Indices bourse & matières premières (TradingView)
   ...["NAS100", "US30", "SPX500", "DE40", "UK100", "JPN225", "USOIL"]
     .map((v) => ({ value: v, symbol: v, market: "tradingview" })),
+  // Anciennes désignations déjà présentes dans des trades existants
+  ...["XAUUSD", "VOLATILITÉ 75 1S", "VOLATILITE 50 1S"]
+    .map((v) => ({ value: v, symbol: v, market: "synthetic_index" })),
 ];
 
 /** Normalisation pour la recherche : casse et accents ignorés. */
@@ -69,7 +100,7 @@ export function AssetSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [assets, setAssets] = useState<AssetOption[]>(FALLBACK_ASSETS);
+  const [assets, setAssets] = useState<AssetOption[]>(STATIC_DERIV_ASSETS);
 
   useEffect(() => {
     let alive = true;
@@ -77,14 +108,17 @@ export function AssetSelect({
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: { instruments?: Array<{ symbol: string; displayName: string; market: string }> }) => {
         if (!alive || !Array.isArray(d.instruments) || d.instruments.length === 0) return;
-        const list: AssetOption[] = d.instruments
+        const live: AssetOption[] = d.instruments
           .filter((i) => i.displayName)
           .map((i) => ({
             value: i.displayName,
             symbol: i.symbol,
             market: MARKET_LABELS[i.market] ? i.market : "other",
           }));
-        setAssets(list);
+        // Fusion : actifs live d'abord, catalogue statique complète
+        // les manquants (déduplication insensible casse/accents).
+        const seen = new Set(live.map((a) => norm(a.value)));
+        setAssets([...live, ...STATIC_DERIV_ASSETS.filter((a) => !seen.has(norm(a.value)))]);
       })
       .catch(() => {});
     return () => {
