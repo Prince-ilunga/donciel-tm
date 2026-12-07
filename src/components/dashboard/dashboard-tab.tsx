@@ -7,6 +7,7 @@ import { useStats, useTrades } from "@/lib/hooks";
 import { MetricCard } from "@/components/shared/metric-card";
 import { OnboardingChecklist } from "@/components/onboarding/onboarding-checklist";
 import { cn, getContractSize } from "@/lib/utils";
+import { AssetSelect } from "@/components/dashboard/asset-select";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,7 +75,6 @@ import { ShareCardDialog } from "@/components/growth/share-card-dialog";
 import { WeeklyReviewCard } from "@/components/growth/weekly-review-card";
 
 // ─── Constants ───────────────────────────────────────────────
-const DEFAULT_PAIRS = ["XAUUSD", "VOLATILITÉ 75 1S", "VOLATILITE 50 1S"];
 const SESSIONS = ["LONDON", "NEW YORK", "ASIE", "OVERLAP", "MACRO CHER", "MACRO PEU CHER"];
 const MARKET_CONDITIONS = ["CONTINUATION", "RETRACEMENT"];
 const TIMEFRAMES_ANALYSIS = ["M15", "M30", "H1", "H4", "D1", "W1"];
@@ -895,21 +895,14 @@ function TradeFormDialog({
                   </Popover>
                 </div>
 
-                {/* Pair */}
+                {/* Actif */}
                 <div className="space-y-1.5 trade-field">
-                  <Label className="text-xs font-medium">{t(language, "pair")} *</Label>
-                  <Select value={formData.pair} onValueChange={handlePairChange}>
-                    <SelectTrigger className="w-full h-9">
-                      <SelectValue placeholder={language === "fr" ? "Sélectionner" : "Select"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DEFAULT_PAIRS.map((p) => (
-                        <SelectItem key={p} value={p}>
-                          <span className="font-mono">{p}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label className="text-xs font-medium">{t(language, "asset")} *</Label>
+                  <AssetSelect
+                    value={formData.pair}
+                    onChange={handlePairChange}
+                    language={language}
+                  />
                 </div>
 
                 {/* Direction */}
