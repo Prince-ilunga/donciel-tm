@@ -34,6 +34,7 @@ const MARKET_LABELS: Record<string, { fr: string; en: string }> = {
   forex: { fr: "Forex & Métaux", en: "Forex & Metals" },
   cryptocurrency: { fr: "Cryptomonnaies", en: "Cryptocurrencies" },
   synthetic_index: { fr: "Indices Synthétiques Deriv", en: "Deriv Synthetic Indices" },
+  weltrade_synth: { fr: "Indices Synthétiques Weltrade", en: "Weltrade Synthetic Indices" },
   tradingview: { fr: "Indices & Matières Premières", en: "Indices & Commodities" },
 };
 
@@ -74,6 +75,18 @@ const STATIC_DERIV_ASSETS: AssetOption[] = [
     "Jump 10 Index", "Jump 25 Index", "Jump 50 Index", "Jump 75 Index", "Jump 100 Index",
     "Range Break 100 Index", "Range Break 200 Index",
   ].map((v) => ({ value: v, symbol: v, market: "synthetic_index" })),
+  // Indices synthétiques Weltrade (SyntX) — FX/SFX Vol d'après la table
+  // officielle weltrade.com/trading/tools (SyntX) ; variantes PainX/GainX
+  // (400-1200), SwitchX (600-1800), FlipX (1-5) d'après l'article support
+  // Weltrade « Types of Synthetic indices » et les pages officielles.
+  ...["FX Vol 20", "FX Vol 40", "FX Vol 60", "FX Vol 80", "FX Vol 99",
+    "SFX Vol 20", "SFX Vol 40", "SFX Vol 60", "SFX Vol 80", "SFX Vol 99",
+    "PainX 400", "PainX 600", "PainX 800", "PainX 999", "PainX 1200",
+    "GainX 400", "GainX 600", "GainX 800", "GainX 999", "GainX 1200",
+    "SwitchX 600", "SwitchX 1200", "SwitchX 1800",
+    "FlipX 1", "FlipX 2", "FlipX 3", "FlipX 4", "FlipX 5",
+    "PlusX 1", "FiboX", "QuadX", "TrendX", "BreakX", "MAX PainX", "MAX GainX",
+  ].map((v) => ({ value: v, symbol: v, market: "weltrade_synth" })),
   // Indices bourse & matières premières (TradingView)
   ...["NAS100", "US30", "SPX500", "DE40", "UK100", "JPN225", "USOIL"]
     .map((v) => ({ value: v, symbol: v, market: "tradingview" })),
@@ -87,7 +100,7 @@ const norm = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
 /** Ordre d'affichage des groupes. */
-const GROUP_ORDER = ["forex", "cryptocurrency", "synthetic_index", "tradingview", "other"];
+const GROUP_ORDER = ["forex", "cryptocurrency", "synthetic_index", "weltrade_synth", "tradingview", "other"];
 
 export function AssetSelect({
   value,
