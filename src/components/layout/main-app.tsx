@@ -38,6 +38,7 @@ import {
   Landmark,
   CandlestickChart,
   LineChart,
+  Workflow,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import React, { useState, useCallback, useEffect } from "react";
@@ -100,6 +101,7 @@ const navGroups: NavGroup[] = [
       { id: "setup", icon: FolderOpen, key: "setupTab" },
       { id: "notes", icon: StickyNote, key: "prepNotes" },
       { id: "playbook", icon: BookOpen, key: "playbook" },
+      { id: "process", icon: Workflow, key: "processTab" },
       { id: "money", icon: Wallet, key: "moneyManagement" },
     ],
   },
@@ -257,6 +259,7 @@ export function MainApp() {
       case "weltradechart": return <WeltradeOfficialChart />;
       case "broker": return <AccountPanel />;
       case "playbook": return <PlaybookTab />;
+      case "process": return <PlaybookTab docKey="process" />;
       case "money": return <MoneyManagementTab />;
       case "calendar": return <PnlCalendarTab />;
       case "analytics": return <AnalyticsTab />;

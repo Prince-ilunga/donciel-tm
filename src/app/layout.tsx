@@ -25,7 +25,9 @@ export const viewport: Viewport = {
   themeColor: "#04060a",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  // Pas de maximumScale : sur mobile, la valeur 1 bloque l'état de zoom
+  // (clavier, double-tap) et fausse les coordonnées tactiles des iframes —
+  // les graphiques intégrés se figeaient et le prix ne défilait plus.
 };
 
 export const metadata: Metadata = {

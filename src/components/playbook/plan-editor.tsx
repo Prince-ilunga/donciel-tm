@@ -370,9 +370,10 @@ function BlockMenuButton({
 }
 
 // ─── Main editor ────────────────────────────────────────────
-export function PlanEditor() {
+export function PlanEditor({ docKey = "plan" }: { docKey?: "plan" | "process" } = {}) {
   const { language } = useAppStore();
   const isFr = language === "fr";
+  const isProcess = docKey === "process";
 
   const [doc, setDoc] = useState<PlanDoc | null>(null);
   const [loading, setLoading] = useState(true);
@@ -392,7 +393,7 @@ export function PlanEditor() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/plan", { cache: "no-store" });
+      const res = await fetch(`/api/plan?doc=${docKey}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Erreur");
       const blocks: Block[] = Array.isArray(data.blocks) ? data.blocks : [];
@@ -403,7 +404,7 @@ export function PlanEditor() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [docKey]);
 
   useEffect(() => {
     loadDoc();
@@ -417,7 +418,7 @@ export function PlanEditor() {
       const res = await fetch("/api/plan", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, blocks }),
+        body: JSON.stringify({ title, blocks, doc: docKey }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Erreur");
@@ -428,7 +429,7 @@ export function PlanEditor() {
     } finally {
       setSaving(false);
     }
-  }, [isFr]);
+  }, [docKey, isFr]);
 
   useEffect(() => {
     if (!isEditing || !dirty || !doc) return;
@@ -865,7 +866,7 @@ export function PlanEditor() {
             className={`text-3xl md:text-4xl font-bold tracking-tight mb-6 outline-none ${
               isEditing ? "cursor-text focus:ring-2 focus:ring-primary/20 rounded px-1 -mx-1" : ""
             }`}
-            data-placeholder={isFr ? "Titre du plan…" : "Plan title…"}
+            data-placeholder={isProcess ? (isFr ? "Titre du process…" : "Process title…") : (isFr ? "Titre du plan…" : "Plan title…")}
           />
 
           {/* Blocks */}
@@ -911,7 +912,7 @@ export function PlanEditor() {
 
           {doc.blocks.length === 0 && !isEditing && (
             <div className="text-center py-16 text-muted-foreground">
-              <p className="text-sm">{isFr ? "Le plan est vide. Cliquez sur « Éditer » pour commencer." : "The plan is empty. Click “Edit” to start."}</p>
+              <p className="text-sm">{isProcess ? (isFr ? "Le process est vide. Cliquez sur « Éditer » pour commencer." : "The process is empty. Click “Edit” to start.") : (isFr ? "Le plan est vide. Cliquez sur « Éditer » pour commencer." : "The plan is empty. Click “Edit” to start.")}</p>
             </div>
           )}
         </Card>
@@ -1069,6 +1070,7 @@ function BlockRow(props: BlockRowProps) {
             language={language}
             onUpdate={onUpdate}
             onUpload={onImageUpload}
+            onDelete={onDelete}
           />
         ) : block.type === "tradingview" ? (
           <TradingViewBlockView
@@ -1114,13 +1116,14 @@ function BlockRow(props: BlockRowProps) {
 
 // ─── Image block ────────────────────────────────────────────
 function ImageBlockView({
-  block, isEditing, language, onUpdate, onUpload,
+  block, isEditing, language, onUpdate, onUpload, onDelete,
 }: {
   block: ImageBlock;
   isEditing: boolean;
   language: string;
   onUpdate: (patch: Partial<Block>) => void;
   onUpload: (file: File) => void;
+  onDelete: () => void;
 }) {
   const isFr = language === "fr";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1208,6 +1211,28 @@ function ImageBlockView({
             className="flex-1 accent-primary"
           />
           <span className="text-[11px] text-muted-foreground w-9 text-right">{block.width || 100}%</span>
+        </div>
+      )}
+      {/* Effacer l'image intégrée ou supprimer la case — boutons visibles
+          (le menu de bloc au survol est inaccessible au tactile) */}
+      {isEditing && (
+        <div className="flex items-center justify-end gap-2 mt-2 px-1">
+          {block.url && (
+            <button
+              type="button"
+              onClick={() => onUpdate({ url: "", caption: "" } as Partial<Block>)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
+            >
+              <Eraser className="w-3 h-3" /> {isFr ? "Effacer l'image" : "Clear image"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDelete}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-destructive hover:bg-destructive/10 border border-destructive/30"
+          >
+            <Trash2 className="w-3 h-3" /> {isFr ? "Supprimer le bloc" : "Delete block"}
+          </button>
         </div>
       )}
     </figure>

@@ -4,21 +4,33 @@ import { getAuthUser, demoReadonlyGuard } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
+// ─── Documents de plan : "plan" (Plan de trading) ou "process" (Process) ──
+const DOC_IDS = new Set(['plan', 'process']);
+const DEFAULT_TITLES: Record<string, string> = {
+  plan: 'Mon Plan de Trading',
+  process: 'Mon Process de Trading',
+};
+
+function parseDoc(value: unknown): string {
+  return typeof value === 'string' && DOC_IDS.has(value) ? value : 'plan';
+}
+
 // ─── GET: load the user's plan document (create an empty one if missing) ──
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const result = await getAuthUser();
     if (result.error) {
       return NextResponse.json({ error: result.error }, { status: 401 });
     }
 
+    const docId = parseDoc(request.nextUrl.searchParams.get('doc'));
     let doc = await db.planDocument.findUnique({
-      where: { userId: result.user.id },
+      where: { userId_doc: { userId: result.user.id, doc: docId } },
     });
 
     if (!doc) {
       doc = await db.planDocument.create({
-        data: { userId: result.user.id },
+        data: { userId: result.user.id, doc: docId, title: DEFAULT_TITLES[docId] },
       });
     }
 
@@ -58,7 +70,10 @@ export async function PUT(request: NextRequest) {
     if (demoGuard) return demoGuard;
 
     const body = await request.json();
-    const title = typeof body.title === 'string' ? body.title.slice(0, 200) : 'Mon Plan de Trading';
+    const docId = parseDoc(body.doc);
+    const title = typeof body.title === 'string' && body.title.trim()
+      ? body.title.slice(0, 200)
+      : DEFAULT_TITLES[docId];
     const blocks = Array.isArray(body.blocks) ? body.blocks : [];
 
     // Light validation: each block must have an id and a known type.
@@ -73,9 +88,9 @@ export async function PUT(request: NextRequest) {
     const serialized = JSON.stringify(cleanBlocks);
 
     const doc = await db.planDocument.upsert({
-      where: { userId: result.user.id },
+      where: { userId_doc: { userId: result.user.id, doc: docId } },
       update: { title, blocks: serialized },
-      create: { userId: result.user.id, title, blocks: serialized },
+      create: { userId: result.user.id, doc: docId, title, blocks: serialized },
     });
 
     return NextResponse.json({ ok: true, updatedAt: doc.updatedAt });

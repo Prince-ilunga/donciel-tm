@@ -36,7 +36,7 @@ model User {
   videos        Video[]
   alerts        Alert[]
   playbooks     Playbook[]
-  planDocument  PlanDocument?
+  planDocuments PlanDocument[]
   resetTokens   PasswordResetToken[]
   usageCounters UsageCounter[]
   paymentRequests PaymentRequest[]
@@ -339,12 +339,15 @@ model Goal {
 // One document per user. `blocks` is a JSON-encoded array of editor blocks.
 model PlanDocument {
   id        String   @id @default(cuid())
-  userId    String   @unique
+  userId    String
+  doc       String   @default("plan") // "plan" ou "process"
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String   @default("Mon Plan de Trading")
   blocks    String   @default("[]") // JSON array of blocks
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([userId, doc])
 }
 
 // ═════════════════════════════════════════════════════════════
