@@ -39,6 +39,7 @@ import {
   CandlestickChart,
   LineChart,
   Workflow,
+  Images,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import React, { useState, useCallback, useEffect } from "react";
@@ -57,6 +58,7 @@ import { RoleManagementTab } from "@/components/admin/role-management-tab";
 import { NewsTab } from "@/components/news/news-tab";
 import { MoneyManagementTab } from "@/components/money-management/money-management-tab";
 import { PlaybookTab } from "@/components/playbook/playbook-tab";
+import { GalleryTab } from "@/components/gallery/gallery-tab";
 import { PnlCalendarTab } from "@/components/calendar/pnl-calendar-tab";
 import { AnalyticsTab } from "@/components/analytics/analytics-tab";
 import { DisciplineTab } from "@/components/discipline/discipline-tab";
@@ -102,6 +104,7 @@ const navGroups: NavGroup[] = [
       { id: "notes", icon: StickyNote, key: "prepNotes" },
       { id: "playbook", icon: BookOpen, key: "playbook" },
       { id: "process", icon: Workflow, key: "processTab" },
+      { id: "galerie", icon: Images, key: "galerie" },
       { id: "money", icon: Wallet, key: "moneyManagement" },
     ],
   },
@@ -260,6 +263,7 @@ export function MainApp() {
       case "broker": return <AccountPanel />;
       case "playbook": return <PlaybookTab />;
       case "process": return <PlaybookTab docKey="process" />;
+      case "galerie": return <GalleryTab />;
       case "money": return <MoneyManagementTab />;
       case "calendar": return <PnlCalendarTab />;
       case "analytics": return <AnalyticsTab />;

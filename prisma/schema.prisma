@@ -46,6 +46,8 @@ model User {
   brokerAccounts BrokerAccount[]
   watchlistItems WatchlistItem[]
   analyses      Analysis[]
+  galleryAlbums GalleryAlbum[]
+  galleryItems  GalleryItem[]
 
   // ─── DONCIEL CHART PRO ─────────────────────────────────────
   chartWorkspaces  ChartWorkspace[]
@@ -348,6 +350,34 @@ model PlanDocument {
   updatedAt DateTime @updatedAt
 
   @@unique([userId, doc])
+}
+
+// ─── Galerie : albums de modèles de prises de position ──────────────
+// Un album = un dossier nommé (persiste même vide) ; chaque item est une
+// image téléversée (captures de setups) avec légende optionnelle.
+model GalleryAlbum {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items     GalleryItem[]
+  @@unique([userId, name])
+}
+
+model GalleryItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  albumId   String
+  album     GalleryAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([albumId])
 }
 
 // ═════════════════════════════════════════════════════════════

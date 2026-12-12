@@ -299,6 +299,7 @@ export const translations = {
     // Playbook
     playbook: "Plan",
     processTab: "Process",
+    galerie: "Galerie",
     playbookDescription: "Mon plan de trading complet",
     addPlaybook: "Nouveau Setup",
     editPlaybook: "Modifier le Setup",
@@ -632,6 +633,7 @@ export const translations = {
     // Playbook
     playbook: "Plan",
     processTab: "Process",
+    galerie: "Gallery",
     playbookDescription: "My complete trading plan",
     addPlaybook: "New Setup",
     editPlaybook: "Edit Setup",
