@@ -297,7 +297,6 @@ export const translations = {
     maxSetupsReached: "Nombre maximum de setups atteint",
 
     // Playbook
-    playbook: "Plan",
     processTab: "Process",
     galerie: "Galerie",
     playbookDescription: "Mon plan de trading complet",
@@ -631,7 +630,6 @@ export const translations = {
     maxSetupsReached: "Maximum number of setups reached",
 
     // Playbook
-    playbook: "Plan",
     processTab: "Process",
     galerie: "Gallery",
     playbookDescription: "My complete trading plan",

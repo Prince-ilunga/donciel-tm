@@ -91,7 +91,7 @@ export function OnboardingChecklist() {
       icon: BookOpen,
       title: "Crée ton premier playbook",
       desc: "Tes règles d'entrée par écrit : le document qui rend ton edge reproductible.",
-      tab: "playbook",
+      tab: "setup",
       cta: "Créer",
     },
     {

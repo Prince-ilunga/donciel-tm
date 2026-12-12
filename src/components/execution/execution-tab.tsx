@@ -215,7 +215,7 @@ export function ExecutionTab() {
                 variant="outline"
                 size="sm"
                 className="mt-2 gap-2"
-                onClick={() => useAppStore.getState().setActiveTab("playbook")}
+                onClick={() => useAppStore.getState().setActiveTab("setup")}
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 {language === "fr" ? "Ouvrir mon playbook" : "Open my playbook"}
