@@ -31,7 +31,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (user.status !== 'approved') {
+    // Porte d'approbation : un compte « pending » ne bloque la connexion
+    // que si l'approbation manuelle est activée
+    // (AUTO_APPROVE_REGISTRATIONS === 'false'). Par défaut les
+    // inscriptions sont auto-approuvées, donc un « pending » historique
+    // ne doit pas enfermer l'utilisateur (il ne pourrait jamais se faire
+    // approuver sans pouvoir se connecter). Les « rejected » restent
+    // bloqués dans tous les cas.
+    const requireApproval = process.env.AUTO_APPROVE_REGISTRATIONS === 'false';
+    if (user.status === 'rejected' || (user.status !== 'approved' && requireApproval)) {
       return NextResponse.json(
         { error: 'Votre compte n\'a pas encore été approuvé' },
         { status: 403 }

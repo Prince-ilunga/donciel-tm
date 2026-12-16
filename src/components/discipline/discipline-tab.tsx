@@ -34,7 +34,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -774,7 +773,10 @@ export function DisciplineTab() {
                 <h4 className="text-sm font-semibold mb-2">
                   {fr ? "Violations récentes" : "Recent violations"}
                 </h4>
-                <ScrollArea className="max-h-96">
+                {/* Défilement natif : Radix ScrollArea ne respecte pas
+                    max-h seul et laisse le contenu déborder du cadre
+                    (superposition constatée sur mobile). */}
+                <div className="max-h-96 overflow-y-auto">
                   <div className="space-y-2 pr-3">
                     {violationRows.map((row) => (
                       <div
@@ -799,7 +801,7 @@ export function DisciplineTab() {
                       </div>
                     ))}
                   </div>
-                </ScrollArea>
+                </div>
               </div>
             )}
           </CardContent>
