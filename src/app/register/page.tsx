@@ -21,8 +21,15 @@ export default function RegisterPage() {
         const res = await fetch("/api/auth/me");
         if (res.ok) {
           const data = await res.json();
-          if (data.user && data.user.status === "approved") {
-            setUser(data.user);
+          const user = data.user;
+          // Même logique que /api/auth/login : les comptes « pending »
+          // passent quand l'approbation manuelle est désactivée.
+          const allowed =
+            user &&
+            (user.status === "approved" ||
+              (user.status !== "rejected" && data.approvalRequired !== true));
+          if (allowed) {
+            setUser(user);
             router.replace("/app");
             return;
           }

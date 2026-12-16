@@ -20,16 +20,21 @@ export default function AppPage() {
         if (res.ok) {
           const data = await res.json();
           if (data.user) {
-            if (data.user.status === "approved") {
+            // Même logique que /api/auth/login : un compte « pending »
+            // ne bloque que si l'approbation manuelle est activée ;
+            // les « rejected » restent bloqués. setUser(null) au renvoi
+            // évite la boucle /login → /app (isAuthenticated resté true
+            // après le login du client).
+            const status = data.user.status;
+            const blocked =
+              status === "rejected" ||
+              (status === "pending" && data.approvalRequired === true);
+            if (blocked) {
+              setUser(null);
+              setAuthStatus(status === "rejected" ? "rejected" : "pending");
+              router.replace("/login");
+            } else {
               setUser(data.user);
-            } else if (data.user.status === "pending") {
-              setAuthStatus("pending");
-              setAuthLoading(false);
-              router.replace("/login");
-            } else if (data.user.status === "rejected") {
-              setAuthStatus("rejected");
-              setAuthLoading(false);
-              router.replace("/login");
             }
           } else {
             setUser(null);

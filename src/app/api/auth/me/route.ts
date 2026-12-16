@@ -18,6 +18,10 @@ export async function GET() {
         language: result.user.language,
         status: result.user.status,
       },
+      // Porte d'approbation : même logique que /api/auth/login —
+      // un compte « pending » ne bloque que si l'approbation manuelle
+      // est activée (AUTO_APPROVE_REGISTRATIONS === 'false').
+      approvalRequired: process.env.AUTO_APPROVE_REGISTRATIONS === 'false',
     });
   } catch (error) {
     console.error('Me error:', error);
