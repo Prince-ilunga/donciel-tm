@@ -1,11 +1,13 @@
 /* ─────────────────────────────────────────────────────────────
    DONCIEL TM — Service Worker (minimal et sûr)
-   - cache 'donciel-v1'
+   - cache 'donciel-v2' (v1 purgé à l'activation : le bump de
+     version est OBLIGATOIRE à chaque déploiement de code client,
+     sinon les appareils restent sur l'ancien build en cache)
    - cache-first  : GET /_next/static/* et /icons/*
    - network-first: le reste (fallback cache hors ligne)
    - ignore : non-GET, cross-origin, /api/*
    ───────────────────────────────────────────────────────────── */
-const CACHE = 'donciel-v1';
+const CACHE = 'donciel-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
